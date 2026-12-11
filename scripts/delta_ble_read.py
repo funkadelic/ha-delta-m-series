@@ -28,7 +28,7 @@ def _ver(d):
 # (request frame captured from the app, label, decoder). Scaling confirmed
 # against M Professional screenshots on 2026-12-09.
 READS = [
-    ("02050102 0009ac3a03", "Serial number", lambda d: d.decode(errors="replace").strip()),
+    ("02050102 0009ac3a03", "Serial number", lambda d: d.decode(errors="replace").strip("\x00 \t\r\n")),
     ("02050102 78058e3f03", "Firmware: system", _ver),
     ("02050102 79058faf03", "Firmware: power", _ver),
     ("02050102 7b058ecf03", "Firmware: safety", _ver),
@@ -77,7 +77,7 @@ def parse_modbus_reply(frame: bytes, request: bytes):
 
 def reply_complete(buf: bytes) -> bool:
     if len(buf) >= 4 and buf[0] == 0x02:
-        return len(buf) >= buf[3] + 7 and buf[-1] == 0x03
+        return len(buf) >= buf[3] + 7
     if len(buf) >= 3 and buf[0] == 0x01:
         if buf[1] & 0x80:
             return len(buf) >= 5
@@ -87,7 +87,7 @@ def reply_complete(buf: bytes) -> bool:
 
 def parse_reply(frame: bytes):
     """Return (cmd, sub, data) for a valid 02 06 ... 03 reply, else None."""
-    if len(frame) < 9 or frame[0] != 0x02 or frame[1] != 0x06 or frame[-1] != 0x03:
+    if len(frame) < 9 or frame[:3] != b"\x02\x06\x01" or len(frame) != frame[3] + 7 or frame[-1] != 0x03:
         return None
     body, crc = frame[1:-3], frame[-3:-1]
     if crc16_arc(body).to_bytes(2, "little") != crc:

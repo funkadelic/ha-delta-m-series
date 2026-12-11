@@ -23,6 +23,7 @@
   "changelog-sections": [
     { "type": "feat", "section": "Added", "hidden": false },
     { "type": "fix", "section": "Fixed", "hidden": false },
+    { "type": "revert", "section": "Reverts", "hidden": false },
     { "type": "perf", "section": "Performance", "hidden": false },
     { "type": "refactor", "section": "Changed", "hidden": false },
     { "type": "docs", "section": "Other Changes", "hidden": false },

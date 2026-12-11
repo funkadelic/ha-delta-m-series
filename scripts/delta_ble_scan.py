@@ -116,7 +116,7 @@ async def watch() -> None:
         name = adv.local_name or device.name or ""
         if not name.upper().startswith("M") or "-TL-US" not in name.upper():
             return
-        key = name.split("SN:")[-1].strip() or device.address
+        key = name.partition("SN:")[2].strip() or device.address
         if key not in last_seen:
             emit(f"UP    {name} ({device.address}) rssi={adv.rssi}")
         last_seen[key] = loop.time()

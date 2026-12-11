@@ -74,7 +74,7 @@ def test_allowlist_never_contains_clock_or_unknown_commands():
 @pytest.mark.parametrize(("key", "reply", "value"), M8_REPLIES)
 def test_decodes_captured_replies(key, reply, value):
     read = BY_KEY[key]
-    assert read.decode(parse_reply(read.request, h(reply))) == pytest.approx(value)
+    assert read.decode(parse_reply(read.request, h(reply))) == value
 
 
 def test_reassembles_multi_notification_reply():
@@ -102,8 +102,9 @@ def test_assembler_handles_one_byte_fragments():
 
 
 def test_assembler_rejects_garbage_start_byte():
+    asm, junk = FrameAssembler(), h("ff 00")
     with pytest.raises(ProtocolError):
-        FrameAssembler().feed(h("ff 00"))
+        asm.feed(junk)
 
 
 def test_modbus_exception_reply_is_an_error():
@@ -129,8 +130,9 @@ def test_modbus_exception_reply_is_an_error():
     ],
 )
 def test_rejects_corrupt_or_mismatched_replies(key, reply):
+    request, frame = BY_KEY[key].request, h(reply)
     with pytest.raises(ProtocolError):
-        parse_reply(BY_KEY[key].request, h(reply))
+        parse_reply(request, frame)
 
 
 def test_expected_length_of_empty_buffer_is_unknown():
@@ -146,14 +148,15 @@ def test_assembler_reset_discards_a_partial_frame():
 
 
 def test_short_serial_reply_is_an_error():
+    request, frame = BY_KEY["serial_number"].request, h("02 06 01")
     with pytest.raises(ProtocolError, match="bad serial reply"):
-        parse_reply(BY_KEY["serial_number"].request, h("02 06 01"))
+        parse_reply(request, frame)
 
 
 def test_assembler_recovers_after_garbage():
-    asm = FrameAssembler()
+    asm, junk = FrameAssembler(), h("ff 00")
     with pytest.raises(ProtocolError):
-        asm.feed(h("ff 00"))
+        asm.feed(junk)
     assert asm.feed(h("01 e5 02 eb 51")) == h("01 e5 02 eb 51")
 
 

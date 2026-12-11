@@ -1,8 +1,7 @@
 name: Validate
 
 on:
-  # hacs/action resolves the branch itself rather than a merge ref, so a bare
-  # push trigger only repeats what the pull_request run already covers.
+  # The pull_request run checks the PR head; this push run checks main after the merge.
   push:
     branches: [main]
   pull_request:

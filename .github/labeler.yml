@@ -34,6 +34,7 @@ config:
   - changed-files:
       - any-glob-to-any-file:
           - pyproject.toml
+          - .python-version
           - hacs.json
           - codecov.yml
           - sonar-project.properties

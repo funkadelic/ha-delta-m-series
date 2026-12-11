@@ -40,13 +40,13 @@ def crc16_modbus(data: bytes) -> int:
     return _crc16(data, 0xFFFF)
 
 
-def serial_request(cmd: int, sub: int) -> bytes:
+def _serial_request(cmd: int, sub: int) -> bytes:
     """Build a Delta serial read request with no data bytes."""
     body = bytes((_REQ, _ADDR, 2, cmd, sub))
     return bytes((_STX,)) + body + crc16_arc(body).to_bytes(2, "little") + bytes((_ETX,))
 
 
-def modbus_request(register: int, count: int = 1) -> bytes:
+def _modbus_request(register: int, count: int = 1) -> bytes:
     """Build a function 0x65 register read request."""
     frame = bytes((_MB_ADDR, _MB_READ)) + register.to_bytes(2, "big") + count.to_bytes(2, "big")
     return frame + crc16_modbus(frame).to_bytes(2, "little")
@@ -115,7 +115,7 @@ def _parse_modbus(request: bytes, frame: bytes) -> bytes:
         raise ProtocolError(f"short modbus reply: {frame.hex(' ')}")
     if crc16_modbus(frame[:-2]).to_bytes(2, "little") != frame[-2:]:
         raise ProtocolError(f"modbus reply CRC mismatch: {frame.hex(' ')}")
-    if len(frame) >= 2 and frame[1] & 0x80:
+    if frame[1] & 0x80:
         raise ProtocolError(f"modbus exception {frame[2]:#04x} for {request[2:4].hex()}")
     if frame[:6] != request[:6] or len(frame) != 7 + frame[6] + 2:
         raise ProtocolError(f"modbus reply does not match request: {frame.hex(' ')}")
@@ -153,21 +153,21 @@ class Read:
 
 # Scaling confirmed against M Professional screenshots on 2026-12-09.
 READS: tuple[Read, ...] = (
-    Read("serial_number", serial_request(0x00, 0x09), _text),
-    Read("firmware_system", serial_request(0x78, 0x05), _version),
-    Read("firmware_power", serial_request(0x79, 0x05), _version),
-    Read("firmware_safety", serial_request(0x7B, 0x05), _version),
-    Read("lifetime_energy", serial_request(0x19, 0x01), _uint),  # Wh
-    Read("today_energy", serial_request(0x15, 0x2D), _uint),  # Wh
-    Read("ac_power", serial_request(0x33, 0x04), _uint),  # W
-    Read("ac_voltage", serial_request(0x33, 0x01), _uint),  # V
-    Read("ac_current", serial_request(0x33, 0x03), _tenths),  # A
-    Read("ac_frequency", serial_request(0x33, 0x02), _hundredths),  # Hz
-    Read("pv1_voltage", serial_request(0x1C, 0x01), _uint),  # V
-    Read("pv1_current", serial_request(0x1C, 0x02), _tenths),  # A
-    Read("pv2_voltage", serial_request(0x24, 0x01), _uint),
-    Read("pv2_current", serial_request(0x24, 0x02), _tenths),
-    Read("pv3_voltage", serial_request(0x2C, 0x01), _uint),
-    Read("pv3_current", serial_request(0x2C, 0x02), _tenths),
-    Read("pv_power", modbus_request(0xB3B0), _uint),  # W
+    Read("serial_number", _serial_request(0x00, 0x09), _text),
+    Read("firmware_system", _serial_request(0x78, 0x05), _version),
+    Read("firmware_power", _serial_request(0x79, 0x05), _version),
+    Read("firmware_safety", _serial_request(0x7B, 0x05), _version),
+    Read("lifetime_energy", _serial_request(0x19, 0x01), _uint),  # Wh
+    Read("today_energy", _serial_request(0x15, 0x2D), _uint),  # Wh
+    Read("ac_power", _serial_request(0x33, 0x04), _uint),  # W
+    Read("ac_voltage", _serial_request(0x33, 0x01), _uint),  # V
+    Read("ac_current", _serial_request(0x33, 0x03), _tenths),  # A
+    Read("ac_frequency", _serial_request(0x33, 0x02), _hundredths),  # Hz
+    Read("pv1_voltage", _serial_request(0x1C, 0x01), _uint),  # V
+    Read("pv1_current", _serial_request(0x1C, 0x02), _tenths),  # A
+    Read("pv2_voltage", _serial_request(0x24, 0x01), _uint),
+    Read("pv2_current", _serial_request(0x24, 0x02), _tenths),
+    Read("pv3_voltage", _serial_request(0x2C, 0x01), _uint),
+    Read("pv3_current", _serial_request(0x2C, 0x02), _tenths),
+    Read("pv_power", _modbus_request(0xB3B0), _uint),  # W
 )
