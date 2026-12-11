@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import sys
 from datetime import datetime
+from typing import TextIO
 
 from bleak import BleakClient, BleakScanner
 
@@ -98,13 +99,12 @@ async def dump(target: str) -> None:
         print("Done.")
 
 
-async def watch() -> None:
+async def watch(log: TextIO) -> None:
     """Log when any M-series inverter starts or stops advertising."""
     gone_after = 60  # seconds of silence before calling it gone
     last_seen: dict[str, float] = {}
     names: dict[str, str] = {}
     loop = asyncio.get_running_loop()
-    log = open("delta_watch.log", "a", encoding="utf-8")  # noqa: SIM115, ASYNC230  # handle lives as long as the watcher
 
     def emit(msg: str) -> None:
         line = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {msg}"
@@ -134,8 +134,8 @@ async def watch() -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "watch":
-        with contextlib.suppress(KeyboardInterrupt):
-            asyncio.run(watch())
+        with open("delta_watch.log", "a", encoding="utf-8") as log, contextlib.suppress(KeyboardInterrupt):
+            asyncio.run(watch(log))
     elif len(sys.argv) > 1:
         asyncio.run(dump(sys.argv[1]))
     else:
