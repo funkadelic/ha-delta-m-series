@@ -1,0 +1,68 @@
+name: Bug report
+description: A sensor is missing, wrong or stuck, or Delta M-Series misbehaved
+labels: ["bug"]
+body:
+  - type: input
+    id: integration-version
+    attributes:
+      label: Delta M-Series version
+      description: "**Settings > Devices & services > Delta M-Series** shows it under the name."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: ha-version
+    attributes:
+      label: Home Assistant version
+      description: "**Settings > About** shows it."
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: inverter-model
+    attributes:
+      label: Inverter model
+      options:
+        - M4-TL-US
+        - M8-TL-US
+        - Both
+    validations:
+      required: true
+
+  - type: dropdown
+    id: bluetooth-path
+    attributes:
+      label: Bluetooth path
+      description: "How Home Assistant reaches the inverter."
+      options:
+        - Bluetooth adapter on the Home Assistant host
+        - ESPHome Bluetooth proxy
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug log
+      description: |
+        Turn on debug logging under **Settings > Devices & services > Delta M-Series**, reproduce the problem, then paste the relevant lines from the Home Assistant log.
+
+        Remove the inverter serial number before you post it.
+      render: text

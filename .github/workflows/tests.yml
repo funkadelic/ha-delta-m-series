@@ -1,0 +1,150 @@
+name: Tests
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Cancel a superseded pull request run. Every other run gets its own group,
+# since a pending run in a shared group is replaced by the next one queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements-test.txt
+
+      - name: Install dependencies
+        run: uv pip install --system -r requirements-test.txt
+
+      - name: Ruff check
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+      - name: Mypy strict
+        run: mypy
+
+      # junit_family=legacy keeps the file and line attributes on each testcase
+      # that pytest's default xunit2 drops.
+      - name: Run tests with pytest
+        run: pytest --cov-report=xml --junitxml=junit.xml -o junit_family=legacy
+
+      - name: Upload coverage for Sonar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+
+      # !cancelled() so a failing suite still reports its coverage, matching the
+      # test-results upload below.
+      - name: Upload coverage to Codecov
+        if: >-
+          ${{ !cancelled()
+          && !contains(github.event.pull_request.labels.*.name, 'autorelease: pending') }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage.xml
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Upload test results to Codecov
+        if: >-
+          ${{ !cancelled()
+          && !contains(github.event.pull_request.labels.*.name, 'autorelease: pending') }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./junit.xml
+          report_type: test_results
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  sonar:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # id-token lets the Sonar auth step trade the job's OIDC token for a
+    # short-lived analysis token, so no Sonar secret is stored.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A scan costs ~50s, of which only ~16s is analysis. Skip it when the pull
+      # request touches nothing Sonar reads, or for forks and Dependabot.
+      # Pushes to main always analyze so the new-code baseline stays current.
+      - name: Check whether Sonar analysis is needed
+        id: sonar
+        if: >-
+          !contains(github.event.pull_request.labels.*.name, 'autorelease: pending')
+          && github.actor != 'dependabot[bot]'
+          && (github.event_name != 'pull_request'
+              || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "Not a pull request; analyzing to keep the main baseline current."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "Base commit $BASE_SHA unavailable; analyzing rather than guessing."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "${BASE_SHA}...HEAD")
+          if printf '%s\n' "$changed" \
+            | grep -qE '^(custom_components/delta_m_series/|tests/|scripts/|sonar-project\.properties$|pyproject\.toml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No analyzed sources changed; skipping Sonar."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download coverage
+        if: steps.sonar.outputs.run == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+
+      # Exports SONAR_TOKEN for the scan; org and project key come from
+      # sonar-project.properties.
+      - name: SonarQube auth
+        if: steps.sonar.outputs.run == 'true'
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+
+      - name: SonarQube Scan
+        if: steps.sonar.outputs.run == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1

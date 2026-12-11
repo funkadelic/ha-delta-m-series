@@ -1,0 +1,7 @@
+# Pinned exactly, not floored. The harness pins one exact Home Assistant
+# version per release, so this line decides which HA the suite runs
+# against. A ">=" floor would drift forward to newer HA releases untested. Dependabot bumps it.
+pytest-homeassistant[bluetooth]==2026.12.1
+pytest-cov==7.1.0
+mypy==2.4.1
+ruff==0.17.6

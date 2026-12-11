@@ -1,0 +1,13 @@
+{
+  "domain": "delta_m_series",
+  "name": "Delta M-Series",
+  "codeowners": [
+    "@funkadelic"
+  ],
+  "documentation": "https://github.com/funkadelic/ha-delta-m-series",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/funkadelic/ha-delta-m-series/issues",
+  "requirements": [],
+  "version": "0.0.0"
+}
