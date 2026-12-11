@@ -57,8 +57,8 @@ async def request(client: BleakClient, asm: FrameAssembler, got: asyncio.Queue, 
         return f"bad: {err}"
 
 
-async def main(prefix: str) -> None:
-    adverts: list[float] = []
+async def scan_for(prefix: str, adverts: list[float]):
+    """Start a scan that records every advert from the target; return (scanner, device)."""
     target: dict = {}
     found = asyncio.Event()
 
@@ -73,7 +73,26 @@ async def main(prefix: str) -> None:
     await scanner.start()
     log(f"scanning for {prefix} (up to 300 s)")
     await asyncio.wait_for(found.wait(), timeout=300)
-    device = target["device"]
+    return scanner, target["device"]
+
+
+async def poll(client: BleakClient, asm: FrameAssembler, got: asyncio.Queue, dropped: asyncio.Event, adverts: list) -> None:
+    if not NO_SERIAL:
+        log(f"serial first: {await request(client, asm, got, READS[0])}")
+    for wait in SCHEDULE:
+        before = len(adverts)
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(dropped.wait(), timeout=wait)
+        if dropped.is_set():
+            return
+        seen = len(adverts) - before
+        results = [f"{r.key}={await request(client, asm, got, r)}" for r in PROBES]
+        log(f"after {wait:3d}s idle: {'  '.join(results)}  adverts while connected: {seen}")
+
+
+async def main(prefix: str) -> None:
+    adverts: list[float] = []
+    scanner, device = await scan_for(prefix, adverts)
     log(f"found {device.address}; connecting")
     if NO_SCAN:
         await scanner.stop()
@@ -98,18 +117,8 @@ async def main(prefix: str) -> None:
     log("connected")
     await client.start_notify(NOTIFY_UUID, on_notify)
     try:
-        if not NO_SERIAL:
-            log(f"serial first: {await request(client, asm, got, READS[0])}")
-        for wait in SCHEDULE:
-            before = len(adverts)
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(dropped.wait(), timeout=wait)
-            if dropped.is_set():
-                break
-            seen = len(adverts) - before
-            results = [f"{r.key}={await request(client, asm, got, r)}" for r in PROBES]
-            log(f"after {wait:3d}s idle: {'  '.join(results)}  adverts while connected: {seen}")
-    except (TimeoutError, OSError) as err:
+        await poll(client, asm, got, dropped, adverts)
+    except OSError as err:  # includes TimeoutError
         log(f"poll failed: {err!r}")
     finally:
         held = time.monotonic() - connected_at

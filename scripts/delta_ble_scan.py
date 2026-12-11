@@ -65,38 +65,49 @@ async def dump(target: str) -> None:
     print(f"Found {device.name} at {device.address}. Connecting...")
     async with BleakClient(device, timeout=20) as client:
         print(f"Connected. MTU={client.mtu_size}\n")
-        notify_chars = []
-
-        for service in client.services:
-            print(f"[service] {service.uuid}  {service.description}")
-            for char in service.characteristics:
-                props = ",".join(char.properties)
-                print(f"  [char] {char.uuid}  handle={char.handle}  ({props})")
-                if "read" in char.properties:
-                    try:
-                        value = await client.read_gatt_char(char)
-                        print(f"         read: {fmt(value)}")
-                    except Exception as err:
-                        print(f"         read failed: {err}")
-                if "notify" in char.properties or "indicate" in char.properties:
-                    notify_chars.append(char)
-
+        notify_chars = await print_layout(client)
         if not notify_chars:
             print("\nNo notify characteristics found.")
             return
+        await listen(client, notify_chars)
 
-        def on_data(char, data: bytearray) -> None:
-            stamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-            print(f"{stamp}  {char.uuid}  {fmt(bytes(data))}")
 
-        print(f"\nListening on {len(notify_chars)} characteristic(s) for {LISTEN_SECONDS}s...")
-        for char in notify_chars:
-            try:
-                await client.start_notify(char, on_data)
-            except Exception as err:
-                print(f"  subscribe failed on {char.uuid}: {err}")
-        await asyncio.sleep(LISTEN_SECONDS)
-        print("Done.")
+async def print_layout(client: BleakClient) -> list:
+    """Print every service and characteristic, reading the readable ones; return the notify ones."""
+    notify_chars = []
+    for service in client.services:
+        print(f"[service] {service.uuid}  {service.description}")
+        for char in service.characteristics:
+            props = ",".join(char.properties)
+            print(f"  [char] {char.uuid}  handle={char.handle}  ({props})")
+            if "read" in char.properties:
+                await print_value(client, char)
+            if "notify" in char.properties or "indicate" in char.properties:
+                notify_chars.append(char)
+    return notify_chars
+
+
+async def print_value(client: BleakClient, char) -> None:
+    try:
+        value = await client.read_gatt_char(char)
+        print(f"         read: {fmt(value)}")
+    except Exception as err:
+        print(f"         read failed: {err}")
+
+
+async def listen(client: BleakClient, notify_chars: list) -> None:
+    def on_data(char, data: bytearray) -> None:
+        stamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        print(f"{stamp}  {char.uuid}  {fmt(bytes(data))}")
+
+    print(f"\nListening on {len(notify_chars)} characteristic(s) for {LISTEN_SECONDS}s...")
+    for char in notify_chars:
+        try:
+            await client.start_notify(char, on_data)
+        except Exception as err:
+            print(f"  subscribe failed on {char.uuid}: {err}")
+    await asyncio.sleep(LISTEN_SECONDS)
+    print("Done.")
 
 
 async def watch(log: TextIO) -> None:
