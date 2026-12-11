@@ -1,0 +1,37 @@
+ci:
+  autofix_prs: true
+  autoupdate_commit_msg: "chore: pre-commit autoupdate"
+  autoupdate_schedule: monthly
+  # pre-commit.ci cannot download the Vale styles at run time.
+  skip: [vale]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-ast
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: debug-statements
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: vale
+        name: vale
+        entry: scripts/precommit_vale.sh
+        language: python
+        additional_dependencies: [vale==3.24.0.0]
+        types_or: [markdown, python]
+        exclude: ^CHANGELOG\.md$
+        require_serial: true

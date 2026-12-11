@@ -1,0 +1,13 @@
+reviews:
+  poem: false
+  in_progress_fortune: false
+  auto_review:
+    drafts: false
+    auto_incremental_review: false
+    ignore_title_keywords:
+      - "chore(main): release"
+  tools:
+    # Ruff already runs against pyproject.toml via pre-commit, pre-commit.ci
+    # and tests.yml, so a second run adds nothing.
+    ruff:
+      enabled: false

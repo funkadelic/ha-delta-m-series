@@ -1,0 +1,7 @@
+version: 1
+
+reviews:
+  ignore:
+    files:
+      # Captured inverter replies, kept verbatim as test data.
+      - tests/fixtures/*.json

@@ -1,0 +1,53 @@
+# Path rules for the labeler workflow. No dependencies rule: Dependabot labels
+# its own PRs, and sync-labels would strip that label from actions-only bumps.
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/workflows/**
+          - .github/labeler.yml
+          - .github/dependabot.yml
+          - .github/ISSUE_TEMPLATE/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
+          - LICENSE
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - tests/**
+
+source:
+  - changed-files:
+      - any-glob-to-any-file:
+          - custom_components/delta_m_series/**
+
+scripts:
+  - changed-files:
+      - any-glob-to-any-file:
+          - scripts/**
+
+config:
+  - changed-files:
+      - any-glob-to-any-file:
+          - pyproject.toml
+          - .python-version
+          - hacs.json
+          - codecov.yml
+          - sonar-project.properties
+          - requirements-test.txt
+          - .pre-commit-config.yaml
+          - .coderabbit.yaml
+          - cubic.yaml
+          - .vale.ini
+          - .gitignore
+
+release:
+  - changed-files:
+      - any-glob-to-any-file:
+          - release-please-config.json
+          - .release-please-manifest.json
+          - CHANGELOG.md

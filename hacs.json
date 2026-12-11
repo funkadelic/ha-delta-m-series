@@ -1,0 +1,7 @@
+{
+    "name": "Delta M-Series",
+    "filename": "delta_m_series.zip",
+    "zip_release": true,
+    "render_readme": true,
+    "homeassistant": "2026.12.0"
+}

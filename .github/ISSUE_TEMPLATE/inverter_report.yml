@@ -1,0 +1,58 @@
+name: Inverter report
+description: Report how Delta M-Series works on an inverter model or firmware that has not been tested
+title: "Inverter report: "
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Inverter model
+      placeholder: "M4-TL-US"
+    validations:
+      required: true
+
+  - type: input
+    id: system-firmware
+    attributes:
+      label: System firmware version
+      description: "Shown in the M Professional app."
+
+  - type: input
+    id: power-firmware
+    attributes:
+      label: Power firmware version
+      description: "Shown in the M Professional app."
+
+  - type: input
+    id: safety-firmware
+    attributes:
+      label: Safety firmware version
+      description: "Shown in the M Professional app."
+
+  - type: input
+    id: integration-version
+    attributes:
+      label: Delta M-Series version
+      description: "**Settings > Devices & services > Delta M-Series** shows it under the name."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: tested-when
+    attributes:
+      label: When you tested
+      options:
+        - Daytime
+        - Night
+        - Both
+
+  - type: textarea
+    id: missing
+    attributes:
+      label: Readings that returned nothing or an error
+      description: "Do not post the inverter serial number."
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: "What looked wrong, if anything. Leave the serial number out."

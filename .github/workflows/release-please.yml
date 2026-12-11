@@ -1,0 +1,112 @@
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+  # Manual recovery path: a push event isn't guaranteed to fire the workflow,
+  # and dispatch needs no commit to main. Idempotent if no release is pending.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Queue overlapping runs so two of them never package or upload the same release at once.
+concurrency:
+  group: release-please-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
+          # Scoped to what this workflow uses: contents for the version-bump
+          # commit, tag, release and asset upload; pull-requests for the
+          # release PR. An unscoped token inherits every grant the app
+          # installation holds.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.release.outputs.release_created }}
+        with:
+          # Package the tagged commit, not whatever commit triggered this run.
+          ref: refs/tags/${{ steps.release.outputs.tag_name }}
+          persist-credentials: false
+
+      - name: Package integration
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          cd custom_components/delta_m_series
+          zip -r ../../delta_m_series.zip .
+          cd ../..
+
+          listing=$(unzip -Z1 delta_m_series.zip)
+
+          if ! grep -qx manifest.json <<< "$listing"; then
+            echo "::error::delta_m_series.zip has no manifest.json at its archive root."
+            exit 1
+          fi
+
+          if grep -q '^custom_components/' <<< "$listing"; then
+            echo "::error::delta_m_series.zip is wrapped in a custom_components/ directory instead of being zipped from inside it."
+            exit 1
+          fi
+
+          zip_version=$(unzip -p delta_m_series.zip manifest.json | jq -r .version)
+          tag_version="${TAG_NAME#v}"
+          if [ "$zip_version" != "$tag_version" ]; then
+            echo "::error::delta_m_series.zip's manifest.json version ($zip_version) does not match the release tag ($TAG_NAME)."
+            exit 1
+          fi
+
+      - name: Upload release asset
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: |
+          gh release upload "$TAG_NAME" delta_m_series.zip
+
+      - name: Sync the release body from the changelog
+        if: ${{ steps.release.outputs.release_created }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          # release-please's generated notes ignore a hand-edited CHANGELOG.md
+          # section, so copy that section onto the release body instead.
+          # index() sidesteps the literal brackets in the heading. The first
+          # release has no compare link, so its heading is "## 0.1.0 (date)"
+          # without brackets. Stops at the next "## " heading.
+          awk -v ver="$VERSION" '
+            index($0, "## [" ver "]") == 1 || index($0, "## " ver " ") == 1 || $0 == "## " ver { found = 1; next }
+            found && index($0, "## ") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+
+          # A missing/blank section would blank out a correct generated body.
+          # The release itself is already published at this point, so fail
+          # loudly here rather than leave stale or empty notes silently.
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::No CHANGELOG.md section found for ${VERSION}; release body left as generated."
+            exit 1
+          fi
+
+          gh release edit "$TAG_NAME" --notes-file release-notes.md
