@@ -7,8 +7,8 @@ Usage (Windows, Python 3.10+):
     python delta_ble_scan.py AA:BB:...  # same, by address
     python delta_ble_scan.py watch      # log inverters going up/down to delta_watch.log
 
-Never writes to the inverter. It only scans, reads readable values,
-and listens for notifications for a short time.
+Never sends a request to the inverter. It only scans, reads readable values,
+and subscribes to notifications for a short time.
 """
 
 import asyncio

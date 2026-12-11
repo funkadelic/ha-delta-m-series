@@ -92,11 +92,12 @@ jobs:
         run: |
           # release-please's generated notes ignore a hand-edited CHANGELOG.md
           # section, so copy that section onto the release body instead.
-          # index() sidesteps the literal brackets in the heading; stops at
-          # the next "## [" to capture only this version.
+          # index() sidesteps the literal brackets in the heading. The first
+          # release has no compare link, so its heading is "## 0.1.0 (date)"
+          # without brackets. Stops at the next "## " heading.
           awk -v ver="$VERSION" '
-            index($0, "## [" ver "]") == 1 { found = 1; next }
-            found && index($0, "## [") == 1 { exit }
+            index($0, "## [" ver "]") == 1 || index($0, "## " ver " ") == 1 || $0 == "## " ver { found = 1; next }
+            found && index($0, "## ") == 1 { exit }
             found { print }
           ' CHANGELOG.md > release-notes.md
 

@@ -14,7 +14,7 @@ python3.14 -m venv .venv
 
 The pre-commit hook installs Vale and syncs its styles on its first run.
 
-`requirements-test.txt` is what CI installs. It pins one exact Home Assistant release through `pytest-homeassistant`. Don't loosen it to `>=`: pip would then be free to resolve another Home Assistant and the suite would test the wrong one.
+`requirements-test.txt` is what CI installs. It pins one exact Home Assistant release through `pytest-homeassistant`. Don't loosen it to `>=`, or pip is free to resolve another Home Assistant release and the suite tests the wrong one.
 
 ## Checks
 
@@ -47,7 +47,14 @@ Merging to `main` runs release-please, which keeps a release pull request open w
 
 ## Scripts
 
-The files in `scripts/` are tools the author runs on a PC, not part of the integration. Copy them beside `protocol.py` to run them. They need `bleak`. They send only requests built from `READS`, the allowlist of read requests captured from the M Professional app.
+The files in `scripts/` are tools the author runs on a PC, not part of the integration. They need `bleak`, the Python Bluetooth LE library (`pip install bleak`), and `delta_ble_hold.py` also needs `protocol.py` beside it. They send only read requests captured from the M Professional app.
+
+The scripts have only been run on Windows so far. They use only portable `bleak` calls, so other platforms should work with these differences:
+
+- On Windows, run them with `py` or `python`, as each script's usage lines show.
+- On Linux, run them with `python3`. They need BlueZ and a working Bluetooth adapter.
+- On macOS, run them with `python3` and allow your terminal to use Bluetooth when asked. macOS hides Bluetooth addresses, so find inverters by name (`M4-TL-US`), not by address.
+- WSL has no Bluetooth access, so run the scripts from Windows.
 
 ## Writing tests
 

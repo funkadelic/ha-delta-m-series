@@ -79,11 +79,15 @@ class FrameAssembler:
     def feed(self, fragment: bytes) -> bytes | None:
         """Add a fragment; return the complete frame once it has arrived."""
         self._buf.extend(fragment)
-        total = expected_length(bytes(self._buf))
+        try:
+            total = expected_length(bytes(self._buf))
+        except ProtocolError:
+            self._buf.clear()  # drop the junk so the next reply can still assemble
+            raise
         if total is None or len(self._buf) < total:
             return None
         frame = bytes(self._buf[:total])
-        self._buf.clear()
+        del self._buf[:total]  # keep the start of any following frame
         return frame
 
 
@@ -107,6 +111,8 @@ def _parse_serial(request: bytes, frame: bytes) -> bytes:
 
 
 def _parse_modbus(request: bytes, frame: bytes) -> bytes:
+    if len(frame) < 5:
+        raise ProtocolError(f"short modbus reply: {frame.hex(' ')}")
     if crc16_modbus(frame[:-2]).to_bytes(2, "little") != frame[-2:]:
         raise ProtocolError(f"modbus reply CRC mismatch: {frame.hex(' ')}")
     if len(frame) >= 2 and frame[1] & 0x80:
@@ -133,7 +139,7 @@ def _version(data: bytes) -> str:
 
 
 def _text(data: bytes) -> str:
-    return data.decode("ascii", errors="replace").strip()
+    return data.decode("ascii", errors="replace").strip("\x00 \t\r\n")
 
 
 @dataclass(frozen=True)

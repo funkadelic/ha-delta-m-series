@@ -1,6 +1,6 @@
 """Hold one BLE connection to an inverter and poll it, logging drops and adverts.
 
-Answers: how long an idle connection survives, and whether the inverter keeps
+Measures how long an idle connection survives and whether the inverter keeps
 advertising while connected. Sends only allowlisted reads from protocol.py.
 
 Usage (Windows, protocol.py copied alongside):  py -u delta_ble_hold.py M4-TL-US [--no-scan] [-v] [--gaps=0,30*60]

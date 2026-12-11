@@ -6,6 +6,7 @@ from custom_components.delta_m_series.protocol import (
     READS,
     FrameAssembler,
     ProtocolError,
+    crc16_arc,
     expected_length,
     parse_reply,
 )
@@ -119,6 +120,10 @@ def test_modbus_exception_reply_is_an_error():
         ("ac_power", "02 06 01 04 33 04 06 24 db 2e 03"),  # CRC flipped
         ("ac_voltage", "02 06 01 04 33 04 06 24 db 2f 03"),  # reply for a different read
         ("ac_power", "02 06 01 05 33 04 06 24 db 2f 03"),  # length byte wrong
+        ("ac_power", "02 15 01 04 33 04 06 24 db 2f 03"),  # NAK instead of ACK
+        ("ac_power", "02 06 02 04 33 04 06 24 db 2f 03"),  # wrong address
+        ("ac_power", "02 06 01 04 33 04 06 24 db 2f 00"),  # no ETX
+        ("pv_power", "ff ff"),  # too short; CRC of the empty payload matches
         ("pv_power", "01 65 b3 b0 00 01 02 05 62 7b 08"),  # CRC flipped
         ("pv_power", "01 65 b3 b1 00 01 02 05 62 7a d8"),  # wrong register, valid CRC
     ],
@@ -143,3 +148,24 @@ def test_assembler_reset_discards_a_partial_frame():
 def test_short_serial_reply_is_an_error():
     with pytest.raises(ProtocolError, match="bad serial reply"):
         parse_reply(BY_KEY["serial_number"].request, h("02 06 01"))
+
+
+def test_assembler_recovers_after_garbage():
+    asm = FrameAssembler()
+    with pytest.raises(ProtocolError):
+        asm.feed(h("ff 00"))
+    assert asm.feed(h("01 e5 02 eb 51")) == h("01 e5 02 eb 51")
+
+
+def test_assembler_keeps_bytes_after_a_complete_frame():
+    asm = FrameAssembler()
+    assert asm.feed(h("01 e5 02 eb 51 01 e5")) == h("01 e5 02 eb 51")
+    assert asm.feed(h("02 eb 51")) == h("01 e5 02 eb 51")
+
+
+def test_serial_number_drops_nul_padding():
+    data = b"OAG1234567890\x00\x00"
+    body = bytes((0x06, 0x01, len(data) + 2, 0x00, 0x09)) + data
+    frame = b"\x02" + body + crc16_arc(body).to_bytes(2, "little") + b"\x03"
+    read = BY_KEY["serial_number"]
+    assert read.decode(parse_reply(read.request, frame)) == "OAG1234567890"

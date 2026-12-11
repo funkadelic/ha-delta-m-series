@@ -1,4 +1,4 @@
-"""Guard the release-please version coupling across manifest.json, Sonar and its own manifest.
+"""Check that release-please keeps manifest.json, sonar-project.properties and its manifest in step.
 
 release-please's generic updater only finds Sonar's version inside its start/end marker
 block, and manifest.json is bumped separately by jsonpath. Losing a marker or an
