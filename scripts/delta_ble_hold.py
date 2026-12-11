@@ -1,9 +1,9 @@
-"""Hold one BLE connection to an inverter and poll it, logging drops and adverts.
+"""Hold BLE connections to an inverter, poll it on a gap schedule and log every read to CSV.
 
-Measures how long an idle connection survives and whether the inverter keeps
-advertising while connected. Sends only allowlisted reads from protocol.py.
+After a drop it waits for the next advert, reconnects and carries on with the schedule.
+Sends only allowlisted reads from protocol.py (beside the script or in the repo).
 
-Usage (Windows, protocol.py copied alongside):  py -u delta_ble_hold.py M4-TL-US [--no-scan] [-v] [--gaps=0,30*60]
+Usage (Windows):  py -u delta_ble_hold.py M4-TL-US [--all] [--csv=run.csv] [--gaps=0,30*10] [--no-scan] [-v]
 """
 
 import asyncio
@@ -11,10 +11,12 @@ import contextlib
 import csv
 import sys
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakError
 
 # Repo layout first, then the script directory so a Windows copy beside protocol.py wins.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "custom_components" / "delta_m_series"))
@@ -24,30 +26,18 @@ from protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolErr
 
 def parse_gaps(spec: str) -> list[int]:
     """'0,45,30*3' -> [0, 45, 30, 30, 30]."""
-    gaps: list[int] = []
-    for part in spec.split(","):
-        value, _, count = part.partition("*")
-        gaps += [int(value)] * int(count or 1)
-    return gaps
+    parts = (part.partition("*") for part in spec.split(","))
+    return [int(value) for value, _, count in parts for _ in range(int(count or 1))]
 
 
-def arg(name: str, default: str) -> str:
-    """Value of a --name=value flag, or the default."""
-    prefix = f"--{name}="
-    return next((a[len(prefix) :] for a in sys.argv if a.startswith(prefix)), default)
-
-
-# Seconds to wait before each poll (default: 30 s cadence, then growing idle gaps).
-SCHEDULE = parse_gaps(arg("gaps", "0,30*10,60,120,240,300"))
-PROBES = (
-    list(READS[1:]) if "--all" in sys.argv else [r for r in READS if r.key in ("lifetime_energy", "today_energy", "ac_power")]
-)
-CSV_PATH = arg("csv", "")
+SCHEDULE = parse_gaps(next((a[7:] for a in sys.argv if a.startswith("--gaps=")), "0,30*10,60,120,240,300"))
+HEADLINE = ("lifetime_energy", "today_energy", "ac_power")
+PROBES = list(READS[1:]) if "--all" in sys.argv else [r for r in READS if r.key in HEADLINE]
+CSV_PATH = next((a[6:] for a in sys.argv if a.startswith("--csv=")), "")
 CSV_HEADER = ["iso_ts", "session", "poll", "key", "status", "latency_ms", "raw_hex", "value"]
 START = time.monotonic()
 NO_SCAN = "--no-scan" in sys.argv
 VERBOSE = "-v" in sys.argv
-NO_SERIAL = "--no-serial" in sys.argv  # skip the opening serial read the app always sends
 
 
 def stamp() -> str:
@@ -58,19 +48,14 @@ def log(msg: str) -> None:
     print(f"{stamp()} +{time.monotonic() - START:6.0f}s  {msg}", flush=True)
 
 
-def emit(
-    session: int, poll_no: int, key: str, status: str, latency_ms: object = "", raw: bytes = b"", value: object = ""
-) -> None:
+def emit(session: int, poll_no: int, key: str, status: str, latency_ms="", raw=b"", value="") -> None:
     """Append one CSV row, closing the file each time so an interrupted run loses nothing."""
-    if not CSV_PATH:
-        return
-    path = Path(CSV_PATH)
-    fresh = not path.exists() or path.stat().st_size == 0
-    with path.open("a", newline="", encoding="utf-8") as fh:
-        out = csv.writer(fh)
-        if fresh:
-            out.writerow(CSV_HEADER)
-        out.writerow([stamp(), session, poll_no, key, status, latency_ms, raw.hex(" "), value])
+    if CSV_PATH:
+        with open(CSV_PATH, "a", newline="", encoding="utf-8") as fh:
+            out = csv.writer(fh)
+            if not fh.tell():
+                out.writerow(CSV_HEADER)
+            out.writerow([stamp(), session, poll_no, key, status, latency_ms, raw.hex(" "), value])
 
 
 def classify(read, frame: bytes | None) -> tuple[str, str]:
@@ -87,8 +72,8 @@ def classify(read, frame: bytes | None) -> tuple[str, str]:
         return "BAD", str(err)
 
 
-async def request(client: BleakClient, asm: FrameAssembler, got: asyncio.Queue, read) -> tuple[str, str, bytes, int]:
-    """Send one allowlisted read; return (status, value, raw reply, latency in ms)."""
+async def request(client, asm: FrameAssembler, got: asyncio.Queue, read, session: int, poll_no: int) -> tuple[str, str]:
+    """Send one allowlisted read, write its CSV row and return (status, value)."""
     asm.reset()
     while not got.empty():
         got.get_nowait()
@@ -99,96 +84,117 @@ async def request(client: BleakClient, asm: FrameAssembler, got: asyncio.Queue, 
     except TimeoutError:
         frame = None
     status, value = classify(read, frame)
-    return status, value, frame or b"", round((time.monotonic() - sent) * 1000)
-
-
-async def probe(
-    client: BleakClient, asm: FrameAssembler, got: asyncio.Queue, read, session: int, poll_no: int
-) -> tuple[str, str]:
-    status, value, raw, ms = await request(client, asm, got, read)
-    emit(session, poll_no, read.key, status, ms, raw, value)
+    emit(session, poll_no, read.key, status, round((time.monotonic() - sent) * 1000), frame or b"", value)
     return status, value
 
 
-async def scan_for(prefix: str, adverts: list[float]):
-    """Start a scan that records every advert from the target; return (scanner, device)."""
-    target: dict = {}
-    found = asyncio.Event()
-
-    def on_adv(device, adv) -> None:
-        name = adv.local_name or device.name or ""
-        if name.upper().startswith(prefix.upper()):
-            adverts.append(time.monotonic())
-            target.setdefault("device", device)
-            found.set()
-
-    scanner = BleakScanner(on_adv)
-    await scanner.start()
-    log(f"scanning for {prefix} (up to 300 s)")
-    await asyncio.wait_for(found.wait(), timeout=300)
-    return scanner, target["device"]
+PREFIX = next((a for a in sys.argv[1:] if not a.startswith("-")), "M4-TL-US")
+ADVERTS: list[float] = []  # monotonic time of every advert from the target
+SEEN = {"any": time.monotonic(), "device": None, "at": 0.0}  # last sign of any device, newest target, advert that ended the wait
+FOUND = asyncio.Event()
 
 
-async def poll(client: BleakClient, asm: FrameAssembler, got: asyncio.Queue, dropped: asyncio.Event, adverts: list) -> None:
-    session = 1
-    if not NO_SERIAL:
-        status, value = await probe(client, asm, got, READS[0], session, 0)
-        log(f"serial first: {status} {value}")
-    for n, wait in enumerate(SCHEDULE, 1):
-        before = len(adverts)
+def on_adv(device, adv) -> None:
+    SEEN["any"] = now = time.monotonic()
+    if (adv.local_name or device.name or "").upper().startswith(PREFIX.upper()):
+        ADVERTS.append(now)
+        SEEN["device"] = device
+        if not FOUND.is_set():
+            SEEN["at"] = now
+            FOUND.set()
+
+
+def check_stall(session: int) -> None:
+    quiet = time.monotonic() - SEEN["any"]  # no device of any kind: the PC adapter has gone deaf
+    if quiet > 120 and not NO_SCAN:
+        log("SCAN STALL: toggle Bluetooth")
+        emit(session, 0, "stall", "STALL", value=round(quiet))
+
+
+async def next_advert(session: int) -> None:
+    FOUND.clear()
+    while not FOUND.is_set():
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(FOUND.wait(), timeout=30)
+        check_stall(session)
+
+
+async def poll(client, asm, got, dropped, gaps: deque, session: int) -> str:  # DROP, DEAD or '' when done
+    log("serial first: " + " ".join(await request(client, asm, got, READS[0], session, 0)))
+    while gaps:
+        n, wait = gaps.popleft()
+        before = len(ADVERTS)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(dropped.wait(), timeout=wait)
         if dropped.is_set():
-            return
-        seen = len(adverts) - before
+            return "DROP"
         results = []
         for r in PROBES:
-            status, value = await probe(client, asm, got, r, session, n)
+            status, value = await request(client, asm, got, r, session, n)
             results.append(f"{r.key}={status}{':' + value if value else ''}")
+        seen = len(ADVERTS) - before
+        emit(session, n, "adverts", "COUNT", value=seen)
         log(f"after {wait:3d}s idle: {'  '.join(results)}  adverts while connected: {seen}")
+        if all(x.endswith("=TIMEOUT") for x in results):
+            return "DEAD"  # Windows can report the inverter's drop a minute late
+        check_stall(session)
+    return ""
 
 
-async def main(prefix: str) -> None:
-    adverts: list[float] = []
-    scanner, device = await scan_for(prefix, adverts)
-    log(f"found {device.address}; connecting")
-    if NO_SCAN:
-        await scanner.stop()
-
+async def run_session(scanner: BleakScanner, gaps: deque, session: int) -> None:
     dropped = asyncio.Event()
     asm, got = FrameAssembler(), asyncio.Queue()
 
     def on_notify(_char, data: bytearray) -> None:
         if VERBOSE:
             log(f"  rx {bytes(data).hex(' ')}")
-        try:
-            frame = asm.feed(bytes(data))
-        except ProtocolError:
-            asm.reset()
-            return
-        if frame:
-            got.put_nowait(frame)
+        with contextlib.suppress(ProtocolError):  # the assembler drops the junk itself
+            if frame := asm.feed(bytes(data)):
+                got.put_nowait(frame)
 
-    client = BleakClient(device, timeout=20, disconnected_callback=lambda _c: dropped.set())
-    await client.connect()
-    connected_at = time.monotonic()
-    log("connected")
-    await client.start_notify(NOTIFY_UUID, on_notify)
+    client = BleakClient(SEEN["device"], timeout=20, disconnected_callback=lambda _c: dropped.set())
+    started = time.monotonic()
     try:
-        await poll(client, asm, got, dropped, adverts)
-    except OSError as err:  # includes TimeoutError
-        log(f"poll failed: {err!r}")
+        await client.connect()
+    except (TimeoutError, OSError, BleakError) as err:
+        emit(session, 0, "connect", "FAIL", value=repr(err))
+        return log(f"connect failed: {err!r}")
+    up = time.monotonic()
+    emit(session, 0, "connect", "OK", round((up - started) * 1000), value=f"{up - SEEN['at']:.1f}")
+    log(f"connected {up - SEEN['at']:.1f}s after the advert")
+    if NO_SCAN:
+        await scanner.stop()
+    reason = ""
+    try:
+        await client.start_notify(NOTIFY_UUID, on_notify)
+        reason = await poll(client, asm, got, dropped, gaps, session)
+    except (TimeoutError, OSError, BleakError) as err:
+        log(f"session failed: {err!r}")
+        reason = "DROP" if dropped.is_set() else ""
+    held = round(time.monotonic() - up)
+    if reason:
+        emit(session, len(SCHEDULE) - len(gaps), "drop", reason, value=held)
+    log(f"session {session} ended: {reason or 'schedule done'} after {held}s connected")
+    with contextlib.suppress(TimeoutError, OSError, BleakError):
+        await client.disconnect()
+
+
+async def main() -> None:
+    scanner = BleakScanner(on_adv)
+    await scanner.start()
+    gaps = deque(enumerate(SCHEDULE, 1))  # one schedule per run: a drop resumes it
+    session = 0
+    try:
+        while gaps:
+            session += 1
+            await next_advert(session)
+            await run_session(scanner, gaps, session)
+            if NO_SCAN:
+                break
     finally:
-        held = time.monotonic() - connected_at
-        if dropped.is_set():
-            log(f"DISCONNECTED by inverter/stack after {held:.0f}s connected")
-        else:
-            log(f"schedule done, still connected after {held:.0f}s; disconnecting")
-            await client.disconnect()
         if not NO_SCAN:
             await scanner.stop()
 
 
 if __name__ == "__main__":
-    names = [a for a in sys.argv[1:] if not a.startswith("-")]
-    asyncio.run(main(names[0] if names else "M4-TL-US"))
+    asyncio.run(main())
