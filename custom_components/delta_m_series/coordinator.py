@@ -47,6 +47,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         )
         self.client = client
         self._nak_streak = 0
+        self._last_lifetime: int | None = None
+        self._last_today: int | None = None
+        self._rejecting = False
 
     async def _async_update_data(self) -> InverterData:
         try:
@@ -62,4 +65,21 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
             _LOGGER.debug("Polling every %s s", seconds)
+        values["lifetime_energy"] = self._guard_lifetime(values["lifetime_energy"])
+        if values["today_energy"] is None:
+            values["today_energy"] = self._last_today
+        self._last_today = values["today_energy"]
         return InverterData(**values)
+
+    def _guard_lifetime(self, value: int | None) -> int | None:
+        """Publish only a lifetime reading that is positive and not below the last good one."""
+        last = self._last_lifetime
+        # HA reads a total_increasing drop as a meter reset; one bad read would add the whole counter as new energy.
+        if value is not None and value > 0 and (last is None or value >= last):
+            self._last_lifetime = value
+            self._rejecting = False
+            return value
+        if value is not None and not self._rejecting:
+            _LOGGER.warning("Ignoring lifetime energy reading %s Wh, below the last good %s Wh", value, last)
+            self._rejecting = True
+        return last
