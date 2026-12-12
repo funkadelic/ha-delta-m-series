@@ -1,0 +1,134 @@
+"""Poll interval: 30 s by day, slow after repeated AC-power NAKs, link released overnight."""
+
+from datetime import timedelta
+
+from bleak.exc import BleakError
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.delta_m_series.client import BY_KEY
+from custom_components.delta_m_series.const import (
+    CLIENT_IDLE_DISCONNECT_SECONDS,
+    NAK_BACKOFF_COUNT,
+    SLOW_POLL_SECONDS,
+)
+
+from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES
+from .conftest import FakeInverter, poll, setup_entry
+
+FAST = timedelta(seconds=30)
+SLOW = timedelta(seconds=SLOW_POLL_SECONDS)
+SERIAL_REQUEST = BY_KEY["serial_number"].request
+
+
+def interval(entry: MockConfigEntry) -> timedelta | None:
+    return entry.runtime_data.update_interval
+
+
+async def night_entry(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, polls: int
+) -> MockConfigEntry:
+    """Set up at night (poll 1), then run until the given number of night polls have happened."""
+    fake_inverter.replies.update(M4_NIGHT_REPLIES)
+    entry = await setup_entry(hass)
+    for _ in range(polls - 1):
+        await poll(hass, freezer)
+    return entry
+
+
+async def release_link(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Let the client's idle timer drop the link, as it does between slow polls."""
+    freezer.tick(timedelta(seconds=CLIENT_IDLE_DISCONNECT_SECONDS + 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_interval_30s_by_day(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """Daylight must poll at the held-link cadence."""
+    assert interval(await setup_entry(hass)) == FAST
+
+
+async def test_interval_stays_fast_below_nak_count(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A lone daylight NAK poll must not slow polling."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT - 1)
+    assert interval(entry) == FAST
+
+
+async def test_interval_slow_at_nak_count(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Night must slow polling exactly at the NAK count, not later."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT)
+    assert interval(entry) == SLOW
+
+
+async def test_interval_restored_by_first_ack(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Dawn must bring back 30 s on the first AC-power ACK and restart the streak."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT)
+    await release_link(hass, freezer)
+    fake_inverter.replies.update(M4_DAY_REPLIES)
+    await poll(hass, freezer, seconds=SLOW_POLL_SECONDS)
+    assert interval(entry) == FAST
+    fake_inverter.replies.update(M4_NIGHT_REPLIES)
+    for _ in range(NAK_BACKOFF_COUNT - 1):
+        await poll(hass, freezer)
+    assert interval(entry) == FAST
+
+
+async def test_interval_failed_poll_keeps_streak(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A failed poll must neither count as a NAK nor reset the streak."""
+    entry = await night_entry(hass, fake_inverter, freezer, 1)
+    fake_inverter.errors["ac_voltage"] = BleakError("not connected")
+    await poll(hass, freezer)
+    assert interval(entry) == FAST
+    del fake_inverter.errors["ac_voltage"]
+    await poll(hass, freezer)
+    assert interval(entry) == FAST
+    await poll(hass, freezer)
+    assert interval(entry) == SLOW
+    await release_link(hass, freezer)
+    fake_inverter.errors["ac_voltage"] = BleakError("not connected")
+    await poll(hass, freezer, seconds=SLOW_POLL_SECONDS)
+    assert interval(entry) == SLOW
+
+
+async def test_interval_only_ac_power_decides(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """NAKs on voltage, current and frequency alone must not read as night."""
+    fake_inverter.replies.update(M4_NIGHT_REPLIES)
+    fake_inverter.replies["ac_power"] = M4_DAY_REPLIES["ac_power"]
+    entry = await setup_entry(hass)
+    for _ in range(NAK_BACKOFF_COUNT + 1):
+        await poll(hass, freezer)
+    assert interval(entry) == FAST
+
+
+async def test_interval_night_releases_link(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Slow night polls must free the inverter's single slot, and dawn must re-hold the link."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT)
+    assert interval(entry) == SLOW
+    assert len(fake_inverter.clients) == 1
+
+    await release_link(hass, freezer)
+    assert not fake_inverter.clients[0].is_connected
+
+    fake_inverter.replies.update(M4_DAY_REPLIES)
+    await poll(hass, freezer, seconds=SLOW_POLL_SECONDS)
+    assert len(fake_inverter.clients) == 2
+    assert fake_inverter.connections[1][0] == SERIAL_REQUEST
+    assert interval(entry) == FAST
+
+    await poll(hass, freezer)
+    await poll(hass, freezer)
+    assert len(fake_inverter.clients) == 2
+    assert fake_inverter.connections[1].count(SERIAL_REQUEST) == 1

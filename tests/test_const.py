@@ -10,9 +10,11 @@ from custom_components.delta_m_series.const import (
     CONNECT_TIMEOUT_SECONDS,
     FIRMWARE_READ_ONCE,
     IDLE_DISCONNECT_SECONDS,
+    NAK_BACKOFF_COUNT,
     POLL_INTERVAL_SECONDS,
     POLL_KEYS,
     REQUEST_TIMEOUT_SECONDS,
+    SLOW_POLL_SECONDS,
 )
 from custom_components.delta_m_series.protocol import READS
 
@@ -33,6 +35,8 @@ def test_durations_are_positive_ints() -> None:
         CONNECT_ATTEMPTS,
         CONNECT_BUDGET_SECONDS,
         CLIENT_IDLE_DISCONNECT_SECONDS,
+        SLOW_POLL_SECONDS,
+        NAK_BACKOFF_COUNT,
     ):
         assert type(value) is int
         assert value > 0
@@ -46,6 +50,12 @@ def test_firmware_read_once_is_a_bool() -> None:
 def test_held_link_is_released_before_the_inverter_drops_it() -> None:
     """Idle at or below the poll would drop every held link; at or above the inverter limit it would be dropped for us."""
     assert POLL_INTERVAL_SECONDS < CLIENT_IDLE_DISCONNECT_SECONDS < IDLE_DISCONNECT_SECONDS
+
+
+def test_night_constants_keep_their_relations() -> None:
+    """Idle release must fire between slow polls, and one stray NAK must never count as night."""
+    assert CLIENT_IDLE_DISCONNECT_SECONDS < SLOW_POLL_SECONDS
+    assert NAK_BACKOFF_COUNT >= 2
 
 
 def test_connect_budget_covers_every_library_attempt() -> None:
