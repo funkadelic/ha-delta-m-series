@@ -98,3 +98,11 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], SensorEntity):
     def native_value(self) -> Any:
         # Description keys are InverterData field names.
         return getattr(self.coordinator.data, self.entity_description.key)
+
+    @property
+    @override
+    def available(self) -> bool:
+        if self.entity_description.device_class is SensorDeviceClass.ENERGY:
+            # Counters are cumulative: keep the last good value through failed polls.
+            return super().available or self.native_value is not None
+        return super().available and self.native_value is not None
