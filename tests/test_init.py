@@ -1,9 +1,13 @@
 """Setup, polling and teardown of an M4 entry against a fake inverter."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
+import pytest
+from bleak_retry_connector import BleakOutOfConnectionSlotsError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
@@ -49,3 +53,45 @@ async def test_day_readings_reach_home_assistant(
     assert len(writes) == 1 + 3 * 6
     assert fake_inverter.connect_addresses == [ADDRESS]
     assert fake_inverter.max_attempts == [2]
+
+
+@pytest.mark.parametrize("cause", ["unheard", "no_slot"])
+async def test_unreachable_inverter_leaves_setup_retrying(hass: HomeAssistant, fake_inverter: FakeInverter, cause: str) -> None:
+    """An inverter HA cannot connect to must retry setup, not load empty sensors or write anything."""
+    if cause == "no_slot":
+        fake_inverter.connect_error = BleakOutOfConnectionSlotsError("no slot")
+    entry = await setup_entry(hass, advert=cause == "no_slot")
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert fake_inverter.connections == []
+    assert hass.states.async_entity_ids("sensor") == []
+
+
+async def test_serial_mismatch_publishes_nothing(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """An address that now belongs to another inverter must not feed this entry's sensors."""
+    entry = await setup_entry(hass, unique_id="OAG0000000000")
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert hass.states.async_entity_ids("sensor") == []
+    assert not fake_inverter.clients[0].is_connected
+
+
+async def test_reload_keeps_the_serial_and_reconnects(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """A reload must pin the stored serial, open a fresh link and leave the unique_id alone."""
+    entry = await setup_entry(hass)
+    with patch.object(hass.config_entries, "async_update_entry") as update:
+        await hass.config_entries.async_reload(entry.entry_id)
+    update.assert_not_called()
+    assert (entry.state, entry.unique_id) == (ConfigEntryState.LOADED, SERIAL)
+    assert [c.is_connected for c in fake_inverter.clients] == [False, True]
+    assert fake_inverter.connections[1][0] == BY_KEY["serial_number"].request
+
+
+@pytest.mark.parametrize("how", ["unload", "stop"])
+async def test_teardown_disconnects_the_inverter(hass: HomeAssistant, fake_inverter: FakeInverter, how: str) -> None:
+    """A link left open would hold the inverter's single connection slot."""
+    entry = await setup_entry(hass)
+    if how == "unload":
+        await hass.config_entries.async_unload(entry.entry_id)
+    else:
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    assert not fake_inverter.clients[0].is_connected

@@ -172,12 +172,20 @@ async def poll(
     freezer: FrozenDateTimeFactory,
     seconds: int = POLL_INTERVAL_SECONDS + 1,
     advert: str | None = ADDRESS,
+    silent: bool = False,
 ) -> None:
-    """Advance time to the next poll; adverts keep arriving while nothing is connected."""
+    """Advance time to the next poll; adverts keep arriving while nothing is connected.
+
+    With silent=True the clock moves again once the request is waiting, so its timeout can fire.
+    """
     if advert is not None:
         inject_advert(hass, advert)
     freezer.tick(timedelta(seconds=seconds))
     async_fire_time_changed(hass)
+    if silent:
+        for _ in range(10):
+            await asyncio.sleep(0)
+        freezer.tick(timedelta(seconds=1))
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
