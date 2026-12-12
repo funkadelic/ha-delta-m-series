@@ -27,7 +27,8 @@ class DeltaConfigFlow(ConfigFlow, domain=DOMAIN):
         model, suffix = match.groups()
         # Model prefix plus suffix, so an M4 and an M8 with equal digits never collide.
         key = f"{model[:2]}-{suffix}"
-        await self.async_set_unique_id(key)
+        existing = next((e for e in self._async_current_entries() if e.data.get(CONF_KEY) == key), None)
+        await self.async_set_unique_id(existing.unique_id if existing else key)
         self._abort_if_unique_id_configured(updates={CONF_ADDRESS: discovery_info.address})
         self._title = f"{model} {suffix}"
         self._data = {CONF_ADDRESS: discovery_info.address, CONF_KEY: key, CONF_MODEL: model}
