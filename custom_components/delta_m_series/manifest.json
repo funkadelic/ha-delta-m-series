@@ -1,8 +1,22 @@
 {
   "domain": "delta_m_series",
   "name": "Delta M-Series",
+  "bluetooth": [
+    {
+      "connectable": true,
+      "local_name": "M4-TL-US*"
+    },
+    {
+      "connectable": true,
+      "local_name": "M8-TL-US*"
+    }
+  ],
   "codeowners": [
     "@funkadelic"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth_adapters"
   ],
   "documentation": "https://github.com/funkadelic/ha-delta-m-series",
   "integration_type": "device",
