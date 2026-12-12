@@ -13,12 +13,16 @@ from typing import Any
 WRITE_UUID = "ee6d7171-88c6-11e8-b444-060400ef5315"
 NOTIFY_UUID = "ee6d7172-88c6-11e8-b444-060400ef5315"
 
-_STX, _ETX, _REQ, _ACK, _ADDR = 0x02, 0x03, 0x05, 0x06, 0x01
+_STX, _ETX, _REQ, _ACK, _NAK, _ADDR = 0x02, 0x03, 0x05, 0x06, 0x15, 0x01
 _MB_ADDR, _MB_READ = 0x01, 0x65
 
 
 class ProtocolError(Exception):
     """A reply was malformed, failed its CRC, or did not match the request."""
+
+
+class ValueNotAvailable(Exception):
+    """The inverter answered NAK: the value is not available now (night, asleep)."""
 
 
 def _crc16(data: bytes, init: int) -> int:
@@ -99,7 +103,7 @@ def parse_reply(request: bytes, frame: bytes) -> bytes:
 
 
 def _parse_serial(request: bytes, frame: bytes) -> bytes:
-    if len(frame) < 9 or frame[:3] != bytes((_STX, _ACK, _ADDR)) or frame[-1] != _ETX:
+    if len(frame) < 9 or frame[0] != _STX or frame[1] not in (_ACK, _NAK) or frame[2] != _ADDR or frame[-1] != _ETX:
         raise ProtocolError(f"bad serial reply: {frame.hex(' ')}")
     if len(frame) != frame[3] + 7:
         raise ProtocolError(f"serial reply length mismatch: {frame.hex(' ')}")
@@ -107,6 +111,8 @@ def _parse_serial(request: bytes, frame: bytes) -> bytes:
         raise ProtocolError(f"serial reply CRC mismatch: {frame.hex(' ')}")
     if frame[4:6] != request[4:6]:
         raise ProtocolError(f"reply is for {frame[4:6].hex()}, asked {request[4:6].hex()}")
+    if frame[1] == _NAK:
+        raise ValueNotAvailable(request[4:6].hex())
     return frame[6:-3]
 
 

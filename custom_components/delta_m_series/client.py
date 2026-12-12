@@ -14,7 +14,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 
 from .const import CONNECT_ATTEMPTS, CONNECT_BUDGET_SECONDS, REQUEST_TIMEOUT_SECONDS
-from .protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, Read, parse_reply
+from .protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, Read, ValueNotAvailable, parse_reply
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +79,8 @@ class DeltaClient:
             connected - started,
             (time.monotonic() - connected) * 1000,
         )
+        if not serial:
+            raise ProtocolError("inverter sent no serial number")
         if self.serial and serial != self.serial:
             raise ProtocolError(f"expected serial {self.serial}, read {serial}")
         self.serial = serial
@@ -93,7 +95,10 @@ class DeltaClient:
                 frame = await self._pending
         finally:
             self._pending = None
-        return read.decode(parse_reply(read.request, frame))
+        try:
+            return read.decode(parse_reply(read.request, frame))
+        except ValueNotAvailable:
+            return None
 
     def _on_notify(self, _char: BleakGATTCharacteristic, data: bytearray) -> None:
         pending = self._pending
