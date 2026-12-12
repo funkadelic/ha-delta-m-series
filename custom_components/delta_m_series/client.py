@@ -1,0 +1,117 @@
+"""BLE link to one inverter: lazy connect, serial read first, allowlisted reads only."""
+
+import asyncio
+import contextlib
+import logging
+import time
+from collections.abc import Sequence
+from typing import Any
+
+from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.exc import BleakError
+from bleak_retry_connector import BleakClientWithServiceCache, BleakNotFoundError, establish_connection
+from homeassistant.components import bluetooth
+from homeassistant.core import HomeAssistant
+
+from .const import CONNECT_ATTEMPTS, CONNECT_BUDGET_SECONDS, REQUEST_TIMEOUT_SECONDS
+from .protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, Read, parse_reply
+
+_LOGGER = logging.getLogger(__name__)
+
+BY_KEY = {read.key: read for read in READS}
+
+
+class DeltaClient:
+    """One inverter's BLE link; connects on demand and replaces a dead link."""
+
+    def __init__(self, hass: HomeAssistant, address: str, serial: str) -> None:
+        self.serial = serial
+        self._hass = hass
+        self._address = address
+        self._lock = asyncio.Lock()
+        self._client: BleakClientWithServiceCache | None = None
+        self._assembler = FrameAssembler()
+        self._pending: asyncio.Future[bytes] | None = None
+
+    async def async_read(self, keys: Sequence[str]) -> dict[str, Any]:
+        """Read allowlisted keys in order; any failure drops the link before it propagates."""
+        reads = [BY_KEY[key] for key in keys]
+        async with self._lock:
+            try:
+                client = await self._connected()
+                return {read.key: await self._request(client, read) for read in reads}
+            except BleakError, TimeoutError, ProtocolError:
+                await self._drop()
+                raise
+
+    async def async_stop(self) -> None:
+        """Disconnect so the inverter's single slot is free."""
+        async with self._lock:
+            await self._drop()
+
+    async def _connected(self) -> BleakClientWithServiceCache:
+        if self._client is not None and self._client.is_connected:
+            return self._client
+        device = bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True)
+        if device is None:
+            raise BleakNotFoundError(
+                bluetooth.async_address_reachability_diagnostics(
+                    self._hass, self._address, bluetooth.BluetoothReachabilityIntent.CONNECTION
+                )
+            )
+        async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
+            started = time.monotonic()
+            client = await establish_connection(
+                BleakClientWithServiceCache,
+                device,
+                self._address,
+                disconnected_callback=self._on_disconnect,
+                max_attempts=CONNECT_ATTEMPTS,
+            )
+            self._client = client
+            connected = time.monotonic()
+            # The inverter drops a link whose first request is not the serial read.
+            await client.start_notify(NOTIFY_UUID, self._on_notify)
+            serial = await self._request(client, BY_KEY["serial_number"])
+        _LOGGER.debug(
+            "Connected to %s in %.2f s, serial read in %.0f ms",
+            self._address,
+            connected - started,
+            (time.monotonic() - connected) * 1000,
+        )
+        if self.serial and serial != self.serial:
+            raise ProtocolError(f"expected serial {self.serial}, read {serial}")
+        self.serial = serial
+        return client
+
+    async def _request(self, client: BleakClientWithServiceCache, read: Read) -> Any:
+        self._assembler.reset()
+        self._pending = asyncio.get_running_loop().create_future()
+        try:
+            async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
+                await client.write_gatt_char(WRITE_UUID, read.request, response=False)
+                frame = await self._pending
+        finally:
+            self._pending = None
+        return read.decode(parse_reply(read.request, frame))
+
+    def _on_notify(self, _char: BleakGATTCharacteristic, data: bytearray) -> None:
+        pending = self._pending
+        try:
+            frame = self._assembler.feed(bytes(data))
+        except ProtocolError as err:
+            if pending is not None and not pending.done():
+                pending.set_exception(err)
+            return
+        if frame is not None and pending is not None and not pending.done():
+            pending.set_result(frame)
+
+    def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
+        if client is self._client:
+            self._client = None
+
+    async def _drop(self) -> None:
+        client, self._client = self._client, None
+        if client is not None:
+            with contextlib.suppress(BleakError):
+                await client.disconnect()

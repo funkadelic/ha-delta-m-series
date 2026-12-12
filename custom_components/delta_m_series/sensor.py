@@ -1,0 +1,100 @@
+"""Sensors for one Delta M-series inverter."""
+
+from typing import Any, override
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
+from homeassistant.const import (
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfPower,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import CONF_MODEL, DOMAIN
+from .coordinator import DeltaConfigEntry, DeltaCoordinator
+
+PARALLEL_UPDATES = 0
+
+DESCRIPTIONS = (
+    SensorEntityDescription(
+        key="lifetime_energy",
+        translation_key="lifetime_energy",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
+    ),
+    SensorEntityDescription(
+        key="today_energy",
+        translation_key="today_energy",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
+    ),
+    SensorEntityDescription(
+        key="ac_power",
+        translation_key="ac_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+    ),
+    SensorEntityDescription(
+        key="ac_voltage",
+        translation_key="ac_voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+    ),
+    SensorEntityDescription(
+        key="ac_current",
+        translation_key="ac_current",
+        device_class=SensorDeviceClass.CURRENT,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="ac_frequency",
+        translation_key="ac_frequency",
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        suggested_display_precision=2,
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: DeltaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """Add the inverter's sensors."""
+    async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS)
+
+
+class DeltaSensor(CoordinatorEntity[DeltaCoordinator], SensorEntity):
+    """A reading from the coordinator's latest poll."""
+
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator: DeltaCoordinator, description: SensorEntityDescription) -> None:
+        super().__init__(coordinator)
+        self.entity_description = description
+        serial = coordinator.client.serial
+        self._attr_unique_id = f"{serial}_{description.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, serial)},
+            manufacturer="Delta Electronics",
+            model=coordinator.config_entry.data[CONF_MODEL],
+            name=coordinator.config_entry.title,
+            serial_number=serial,
+        )
+
+    @property
+    @override
+    def native_value(self) -> Any:
+        # Description keys are InverterData field names.
+        return getattr(self.coordinator.data, self.entity_description.key)

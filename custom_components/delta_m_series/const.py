@@ -1,4 +1,4 @@
-"""Measured Delta M-series device facts; each comment names the observation."""
+"""Measured Delta M-series device facts, and the polling strategy built on them."""
 
 from typing import Final
 
@@ -6,3 +6,14 @@ ADVERT_GAP_MAX_SECONDS: Final = 2  # longest gap between adverts while nothing w
 IDLE_DISCONNECT_SECONDS: Final = 55  # idle links this long survived every test; 60 s dropped every time
 CONNECT_TIMEOUT_SECONDS: Final = 10  # HA's floor; the proxy-path connect time is not yet measured
 FIRMWARE_READ_ONCE: Final = False  # power and safety firmware read a placeholder 1.1.0 while waking up
+
+DOMAIN: Final = "delta_m_series"
+CONF_KEY: Final = "key"  # discovery key: model prefix and the advertised 4-digit suffix
+CONF_MODEL: Final = "model"
+POLL_INTERVAL_SECONDS: Final = 30  # held polls were answered every time at 30 s, leaving a missed poll inside the idle limit
+REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; the slowest request in a clean 11.5 h hold took 4.5 s
+CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
+CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read
+
+# Read in this order after the serial read.
+POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
