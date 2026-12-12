@@ -5,15 +5,17 @@ import contextlib
 import logging
 import time
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, BleakNotFoundError, establish_connection
 from homeassistant.components import bluetooth
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.helpers.event import async_call_later
 
-from .const import CONNECT_ATTEMPTS, CONNECT_BUDGET_SECONDS, REQUEST_TIMEOUT_SECONDS
+from .const import CLIENT_IDLE_DISCONNECT_SECONDS, CONNECT_ATTEMPTS, CONNECT_BUDGET_SECONDS, REQUEST_TIMEOUT_SECONDS
 from .protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, Read, ValueNotAvailable, parse_reply
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,22 +34,42 @@ class DeltaClient:
         self._client: BleakClientWithServiceCache | None = None
         self._assembler = FrameAssembler()
         self._pending: asyncio.Future[bytes] | None = None
+        self._cancel_idle: CALLBACK_TYPE | None = None
 
     async def async_read(self, keys: Sequence[str]) -> dict[str, Any]:
         """Read allowlisted keys in order; any failure drops the link before it propagates."""
         reads = [BY_KEY[key] for key in keys]
         async with self._lock:
+            self._stop_idle_timer()
             try:
                 client = await self._connected()
                 return {read.key: await self._request(client, read) for read in reads}
             except BleakError, TimeoutError, ProtocolError:
                 await self._drop()
                 raise
+            finally:
+                if self._client is not None:
+                    self._cancel_idle = async_call_later(self._hass, CLIENT_IDLE_DISCONNECT_SECONDS, self._idle_expired)
 
     async def async_stop(self) -> None:
         """Disconnect so the inverter's single slot is free."""
         async with self._lock:
             await self._drop()
+
+    async def _idle_expired(self, _now: datetime) -> None:
+        """Release a link nobody has read for a while, freeing the inverter's single slot."""
+        self._cancel_idle = None
+        if self._lock.locked():
+            return  # the running read re-arms the timer
+        async with self._lock:
+            if self._client is not None and self._client.is_connected:
+                _LOGGER.debug("Disconnected from %s after %s s idle", self._address, CLIENT_IDLE_DISCONNECT_SECONDS)
+                await self._drop()
+
+    def _stop_idle_timer(self) -> None:
+        if self._cancel_idle is not None:
+            self._cancel_idle()
+            self._cancel_idle = None
 
     async def _connected(self) -> BleakClientWithServiceCache:
         if self._client is not None and self._client.is_connected:
@@ -116,6 +138,7 @@ class DeltaClient:
             self._client = None
 
     async def _drop(self) -> None:
+        self._stop_idle_timer()
         client, self._client = self._client, None
         if client is not None:
             with contextlib.suppress(BleakError):

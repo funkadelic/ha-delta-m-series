@@ -14,6 +14,7 @@ POLL_INTERVAL_SECONDS: Final = 30  # held polls were answered every time at 30 s
 REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; the slowest request in a clean 11.5 h hold took 4.5 s
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
 CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read
+CLIENT_IDLE_DISCONNECT_SECONDS: Final = 40  # held across 30 s polls; shorter than the 45 s idle gap that survived at night
 
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
