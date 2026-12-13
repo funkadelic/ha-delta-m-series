@@ -67,6 +67,41 @@ async def test_first_read_is_checked_against_stored_energy(hass: HomeAssistant, 
     assert state_of(hass, "today_energy").state == "1299"
 
 
+def lifetime(value: int) -> str:
+    return ack_frame("lifetime_energy", value.to_bytes(8, "big"))
+
+
+STORED = {"lifetime_energy": 26299280, "today_energy": 1299}
+
+
+async def test_first_reading_after_a_restart_may_jump_but_the_next_may_not(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Energy made while HA was down must show at once, but only once: the rate bound holds from then on."""
+    entry = await setup_entry(hass)
+    fake_inverter.replies["lifetime_energy"] = lifetime(26309280)
+    await restart(hass, entry, STORED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "lifetime_energy").state == "26309280"
+    fake_inverter.replies["lifetime_energy"] = lifetime(26319280)
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26309280"
+
+
+async def test_absurd_first_reading_after_a_restart_is_not_kept(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A bad value that stuck would be stored and restored as the floor."""
+    entry = await setup_entry(hass)
+    fake_inverter.replies["lifetime_energy"] = lifetime(26299280 + 5000000)
+    await restart(hass, entry, STORED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "lifetime_energy").state == "26299280"
+    fake_inverter.replies["lifetime_energy"] = lifetime(26299290)
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26299290"
+
+
 @pytest.mark.parametrize("bad", [0, -5, None, True, 12.5, "26299280"])
 async def test_invalid_stored_energy_is_ignored(hass: HomeAssistant, fake_inverter: FakeInverter, bad: object) -> None:
     """A damaged stored value must not become a number or break setup."""

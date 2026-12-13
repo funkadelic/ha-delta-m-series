@@ -11,11 +11,15 @@ from custom_components.delta_m_series.const import (
     CONNECT_TIMEOUT_SECONDS,
     FIRMWARE_READ_ONCE,
     IDLE_DISCONNECT_SECONDS,
+    LIFETIME_RATE_MARGIN,
+    LIFETIME_SLACK_WH,
     NAK_BACKOFF_COUNT,
     POLL_INTERVAL_SECONDS,
     POLL_KEYS,
+    RATED_WATTS,
     READ_BUDGET_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
+    RESTART_RISE_HOURS,
     SLOW_POLL_SECONDS,
 )
 from custom_components.delta_m_series.protocol import READS
@@ -84,3 +88,13 @@ def test_poll_keys_are_allowlisted_reads() -> None:
 def test_advert_wait_is_longer_than_the_advert_gap_and_shorter_than_a_poll() -> None:
     """A wait under the gap would give up while the inverter is still advertising; past a poll it would overlap the next."""
     assert ADVERT_GAP_MAX_SECONDS < ADVERT_WAIT_SECONDS < POLL_INTERVAL_SECONDS
+
+
+def test_lifetime_bound_constants() -> None:
+    """A model missing from the table would crash setup; a margin at or under 1 would reject real production."""
+    assert set(RATED_WATTS) == {"M4-TL-US", "M8-TL-US"}
+    assert all(type(watts) is int and watts > 0 for watts in RATED_WATTS.values())
+    assert LIFETIME_RATE_MARGIN > 1
+    assert type(LIFETIME_SLACK_WH) is int
+    assert LIFETIME_SLACK_WH > 0
+    assert RESTART_RISE_HOURS == 720
