@@ -1,5 +1,6 @@
 """Setup, polling and teardown of an M4 entry against a fake inverter."""
 
+import logging
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -67,12 +68,18 @@ async def test_unreachable_inverter_leaves_setup_retrying(hass: HomeAssistant, f
     assert hass.states.async_entity_ids("sensor") == []
 
 
-async def test_serial_mismatch_publishes_nothing(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+async def test_serial_mismatch_publishes_nothing(
+    hass: HomeAssistant, fake_inverter: FakeInverter, caplog: pytest.LogCaptureFixture
+) -> None:
     """An address that now belongs to another inverter must not feed this entry's sensors."""
     entry = await setup_entry(hass, unique_id="OAG0000000000")
-    assert entry.state is ConfigEntryState.SETUP_RETRY
-    assert hass.states.async_entity_ids("sensor") == []
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is ConfigEntryState.LOADED
+    for state in hass.states.async_all("sensor"):
+        assert state.state == "unavailable"
     assert not fake_inverter.clients[0].is_connected
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("expected serial OAG0000000000" in message for message in errors)
 
 
 async def test_foreign_serial_is_not_adopted_by_a_key_only_entry(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
@@ -90,6 +97,7 @@ async def test_reload_keeps_the_serial_and_reconnects(hass: HomeAssistant, fake_
     entry = await setup_entry(hass)
     with patch.object(hass.config_entries, "async_update_entry") as update:
         await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
     update.assert_not_called()
     assert (entry.state, entry.unique_id) == (ConfigEntryState.LOADED, SERIAL)
     assert [c.is_connected for c in fake_inverter.clients] == [False, True]
