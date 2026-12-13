@@ -1,6 +1,8 @@
 """Restart and reload of an inverter Home Assistant already knows."""
 
+import asyncio
 import logging
+from unittest.mock import patch
 
 import pytest
 from bleak_retry_connector import BleakNotFoundError
@@ -9,6 +11,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache_with_extra_data
 
+from custom_components.delta_m_series.client import DeltaClient
+
+from .captured import SERIAL, ack_frame, nak_frame
 from .conftest import FakeInverter, poll, setup_entry, state_of
 from .test_sensor import AC_KEYS
 
@@ -48,3 +53,84 @@ async def test_restart_out_of_range_shows_stored_energy(
     fake_inverter.connect_error = None
     await poll(hass, freezer)
     assert state_of(hass, "ac_power").state == "1003"
+
+
+async def test_first_read_is_checked_against_stored_energy(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """A low first lifetime reading after a restart must not look like a meter reset."""
+    entry = await setup_entry(hass)
+    fake_inverter.replies["lifetime_energy"] = ack_frame("lifetime_energy", (5).to_bytes(8, "big"))
+    fake_inverter.replies["today_energy"] = nak_frame("today_energy")
+    await restart(hass, entry, {"lifetime_energy": 26299280, "today_energy": 1299})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "ac_power").state == "1003"
+    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert state_of(hass, "today_energy").state == "1299"
+
+
+@pytest.mark.parametrize("bad", [0, -5, None, True, 12.5, "26299280"])
+async def test_invalid_stored_energy_is_ignored(hass: HomeAssistant, fake_inverter: FakeInverter, bad: object) -> None:
+    """A damaged stored value must not become a number or break setup."""
+    entry = await setup_entry(hass)
+    fake_inverter.connect_error = BleakNotFoundError("asleep")
+    await restart(hass, entry, {key: bad for key in ENERGY_KEYS})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is ConfigEntryState.LOADED
+    for key in ENERGY_KEYS:
+        assert state_of(hass, key).state == "unavailable"
+
+
+async def test_nothing_stored_shows_no_number(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A known inverter never heard before must load with no invented numbers, then fill in."""
+    entry = await setup_entry(hass, unique_id=SERIAL, advert=False)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is ConfigEntryState.LOADED
+    assert fake_inverter.clients == []
+    for key in (*ENERGY_KEYS, *AC_KEYS):
+        assert state_of(hass, key).state == "unavailable"
+    await poll(hass, freezer)
+    for key in (*ENERGY_KEYS, *AC_KEYS):
+        assert state_of(hass, key).state != "unavailable"
+
+
+async def test_first_read_starts_after_the_restore(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """The first read must never run against guards the stored values have not seeded."""
+    entry = await setup_entry(hass)
+    seen: list[str] = []
+
+    async def read(_self: DeltaClient, _keys: object) -> dict[str, object]:
+        seen.append(state_of(hass, "lifetime_energy").state)
+        raise BleakNotFoundError("asleep")
+
+    with patch.object(DeltaClient, "async_read", read):
+        await restart(hass, entry)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert seen == ["26299280"]
+
+
+async def test_stored_value_never_replaces_a_fresh_read(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """On the blocking path the first reading lands before the sensors, so a stored value must lose."""
+    entry = await setup_entry(hass)
+    hass.config_entries.async_update_entry(entry, unique_id=entry.data["key"])
+    await restart(hass, entry, {"lifetime_energy": 27000000, "today_energy": 6660})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert state_of(hass, "today_energy").state == "1299"
+
+
+async def test_unload_during_the_first_read_releases_the_link(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """An unload while the first read waits must end it and free the inverter's single slot."""
+    entry = await setup_entry(hass)
+    fake_inverter.replies["ac_power"] = None
+    await restart(hass, entry)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert entry.state is ConfigEntryState.LOADED
+    assert fake_inverter.clients[1].is_connected
+    await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert not fake_inverter.clients[1].is_connected

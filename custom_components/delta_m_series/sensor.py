@@ -103,6 +103,7 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
         last = await self.async_get_last_sensor_data()
         if last is not None and type(last.native_value) is int and last.native_value > 0:
             self._restored = last.native_value
+            self.coordinator.seed(self.entity_description.key, last.native_value)
 
     @property
     @override

@@ -51,6 +51,13 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._last_today: int | None = None
         self._rejecting = False
 
+    def seed(self, key: str, value: int) -> None:
+        """Continue an energy guard from the value stored before a restart."""
+        if key == "lifetime_energy":
+            self._last_lifetime = value
+        else:
+            self._last_today = value
+
     async def _async_update_data(self) -> InverterData:
         try:
             values = await self.client.async_read(POLL_KEYS)
