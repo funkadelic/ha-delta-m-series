@@ -30,3 +30,4 @@ RATED_WATTS: Final = {"M4-TL-US": 4000, "M8-TL-US": 8000}
 LIFETIME_RATE_MARGIN: Final = 1.25  # headroom over rated power for clock and rating error
 LIFETIME_SLACK_WH: Final = 100  # absorbs poll jitter when two reads are close together
 RESTART_RISE_HOURS: Final = 30 * 24  # most rated-power hours a first reading after a restart may rise above the stored one
+LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency")  # blank at night

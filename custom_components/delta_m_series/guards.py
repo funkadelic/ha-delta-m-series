@@ -43,3 +43,27 @@ class LifetimeGuard:
             return low + self._rated_watts * LIFETIME_RATE_MARGIN * hours + LIFETIME_SLACK_WH
         # Nothing accepted yet: a stored value gets the wide restart limit, a new entry has none.
         return low + self._rated_watts * RESTART_RISE_HOURS if self._value is not None else math.inf
+
+
+class TodayGuard:
+    """Shows a drop in today's energy only once a second reading confirms it."""
+
+    def __init__(self) -> None:
+        self._value: int | None = None
+        self._pending = False
+
+    def seed(self, value: int) -> None:
+        """Start from a stored value."""
+        self._value = value
+
+    def check(self, value: int | None) -> int | None:
+        """Return `value`, or the last accepted one while a drop awaits confirmation."""
+        if value is None:
+            return self._value
+        # Info level: the midnight reset triggers this every night.
+        if self._value is not None and value < self._value and not self._pending:
+            _LOGGER.info("Holding today's energy at %s Wh until a second reading confirms %s Wh", self._value, value)
+            self._pending = True
+            return self._value
+        self._value, self._pending = value, False
+        return value

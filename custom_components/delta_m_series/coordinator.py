@@ -12,8 +12,16 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .client import DeltaClient
-from .const import CONF_MODEL, NAK_BACKOFF_COUNT, POLL_INTERVAL_SECONDS, POLL_KEYS, RATED_WATTS, SLOW_POLL_SECONDS
-from .guards import LifetimeGuard
+from .const import (
+    CONF_MODEL,
+    LIVE_KEYS,
+    NAK_BACKOFF_COUNT,
+    POLL_INTERVAL_SECONDS,
+    POLL_KEYS,
+    RATED_WATTS,
+    SLOW_POLL_SECONDS,
+)
+from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,14 +58,14 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self.client = client
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
-        self._last_today: int | None = None
+        self._today = TodayGuard()
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
         if key == "lifetime_energy":
             self._lifetime.seed(value)
         else:
-            self._last_today = value
+            self._today.seed(value)
 
     async def _async_update_data(self) -> InverterData:
         try:
@@ -73,8 +81,10 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
             _LOGGER.debug("Polling every %s s", seconds)
+        last = self.data_or_none
+        # Not night yet: a stray NAK must not blank the live readings.
+        if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
+            values.update((key, getattr(last, key)) for key in LIVE_KEYS)
         values["lifetime_energy"] = self._lifetime.check(values["lifetime_energy"], dt_util.utcnow())
-        if values["today_energy"] is None:
-            values["today_energy"] = self._last_today
-        self._last_today = values["today_energy"]
+        values["today_energy"] = self._today.check(values["today_energy"])
         return InverterData(**values)

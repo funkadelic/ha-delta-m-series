@@ -107,14 +107,16 @@ async def test_lifetime_nak_keeps_last_good(
     assert state.state == "26299280"
 
 
-async def test_today_passes_through_midnight_reset(
+async def test_today_follows_the_midnight_reset_one_poll_late(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Today's energy must follow the inverter down to 0 at midnight, and keep it through a NAK."""
+    """A lone low reading must not show, but the reset to 0 must follow once a second reading confirms it."""
     fake_inverter.replies["today_energy"] = today(6927)
     await setup_entry(hass)
     assert state_of(hass, "today_energy").state == "6927"
     fake_inverter.replies["today_energy"] = today(0)
+    await poll(hass, freezer)
+    assert state_of(hass, "today_energy").state == "6927"
     await poll(hass, freezer)
     assert state_of(hass, "today_energy").state == "0"
     fake_inverter.replies["today_energy"] = nak_frame("today_energy")

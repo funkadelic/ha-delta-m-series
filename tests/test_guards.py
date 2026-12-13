@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from custom_components.delta_m_series.guards import LifetimeGuard
+from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
 
 NOON = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
 
@@ -101,3 +101,20 @@ def test_rejection_logs_once_per_episode(caplog: pytest.LogCaptureFixture) -> No
     assert guard.check(1050, NOON) == 1050
     guard.check(9000, NOON)
     assert len(warnings_of(caplog)) == 2
+
+
+def test_today_drop_needs_a_second_reading(caplog: pytest.LogCaptureFixture) -> None:
+    """A single low reading must never show, while the midnight reset must follow one poll late."""
+    caplog.set_level(logging.INFO)
+    guard = TodayGuard()
+    readings = [None, 50, 40, 50, 40, None, 30, 0, 0, 5]
+    assert [guard.check(reading) for reading in readings] == [None, 50, 50, 50, 50, 50, 30, 30, 0, 5]
+    assert len([r for r in caplog.records if r.levelno == logging.INFO]) == 3
+
+
+def test_today_seed_starts_the_guard() -> None:
+    """After a restart the stored value is the one a drop is measured against."""
+    guard = TodayGuard()
+    guard.seed(1299)
+    assert guard.check(5) == 1299
+    assert guard.check(5) == 5
