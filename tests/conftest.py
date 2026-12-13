@@ -1,13 +1,11 @@
 """Shared fixtures: a fake inverter behind the BLE client, and entry and poll helpers."""
 
 import asyncio
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from datetime import timedelta
-from typing import Any
 from unittest.mock import patch
 
 import pytest
-from bleak.exc import BleakError
 from bluetooth_data_tools import monotonic_time_coarse
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
@@ -23,9 +21,9 @@ from pytest_homeassistant.components.bluetooth import (
 )
 
 from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN, POLL_INTERVAL_SECONDS
-from custom_components.delta_m_series.protocol import READS, WRITE_UUID
 
-from .captured import M4_DAY_REPLIES, SERIAL, SERIAL_REPLY
+from .captured import SERIAL
+from .fake_inverter import FakeInverter
 
 ADDRESS = "AA:BB:CC:DD:EE:01"
 NEW_ADDRESS = "AA:BB:CC:DD:EE:02"
@@ -34,101 +32,10 @@ MODEL = "M4-TL-US"
 TITLE = "M4-TL-US 7890"
 NAME = "M4-TL-US  SN: 7890"  # two spaces, as the inverters advertise
 
-_KEY_BY_REQUEST = {read.request: read.key for read in READS}
-
 
 @pytest.fixture(autouse=True)
 def _custom_integrations(enable_custom_integrations: None) -> None:
     """Let HA load the integration from custom_components."""
-
-
-class FakeBleakClient:
-    """Answers allowlisted reads the way the inverter does, in 20-byte notifications."""
-
-    def __init__(self, inverter: FakeInverter, disconnected_callback: Callable[[Any], None] | None) -> None:
-        self.is_connected = True
-        self.writes: list[bytes] = []
-        self._inverter = inverter
-        self._disconnected = disconnected_callback
-        self._notify: Callable[[Any, bytearray], None] | None = None
-
-    async def start_notify(self, _char: str, callback: Callable[[Any, bytearray], None]) -> None:
-        self._notify = callback
-
-    async def write_gatt_char(self, char: str, data: bytes, response: bool) -> None:
-        if not self.is_connected:
-            raise BleakError("not connected")
-        assert char == WRITE_UUID
-        assert response is False
-        assert data in _KEY_BY_REQUEST, f"write is not an allowlisted read: {data.hex(' ')}"
-        key = _KEY_BY_REQUEST[data]
-        self.writes.append(data)
-        if key in self._inverter.errors:
-            raise self._inverter.errors[key]
-        if key == self._inverter.drop_on:
-            self._inverter.drop()
-            return
-        if (reply := self._inverter.replies[key]) is not None:
-            raw = bytes.fromhex(reply)
-            for start in range(0, len(raw), 20):
-                asyncio.get_running_loop().call_soon(self._deliver, raw[start : start + 20])
-
-    def _deliver(self, fragment: bytes) -> None:
-        assert self._notify is not None
-        self._notify(None, bytearray(fragment))
-
-    def notify(self, reply: str) -> None:
-        """Deliver raw notification bytes at once, for stray-frame and junk tests."""
-        self._deliver(bytes.fromhex(reply))
-
-    async def disconnect(self) -> None:
-        self.is_connected = False
-        if self._disconnected is not None:
-            self._disconnected(self)
-
-
-class FakeInverter:
-    """Replaces establish_connection; records every connection and what was written to it."""
-
-    def __init__(self) -> None:
-        self.replies: dict[str, str | None] = {"serial_number": SERIAL_REPLY, **M4_DAY_REPLIES}
-        self.errors: dict[str, Exception] = {}
-        self.connect_error: Exception | None = None
-        self.drop_on: str | None = None  # drop the link as this read is written
-        self.clients: list[FakeBleakClient] = []
-        self.connect_addresses: list[str] = []
-        self.max_attempts: list[int] = []
-        self.retry_addresses: list[str] = []  # address the retry device callback resolves
-
-    @property
-    def connections(self) -> list[list[bytes]]:
-        return [client.writes for client in self.clients]
-
-    async def establish(
-        self,
-        _client_class: type,
-        device: Any,
-        _name: str,
-        disconnected_callback: Callable[[Any], None] | None = None,
-        max_attempts: int = 4,
-        **_kwargs: Any,
-    ) -> FakeBleakClient:
-        self.connect_addresses.append(device.address)
-        self.max_attempts.append(max_attempts)
-        if (callback := _kwargs.get("ble_device_callback")) is not None:
-            self.retry_addresses.append(callback().address)
-        if self.connect_error is not None:
-            raise self.connect_error
-        client = FakeBleakClient(self, disconnected_callback)
-        self.clients.append(client)
-        return client
-
-    def drop(self) -> None:
-        """The inverter drops the current link."""
-        client = self.clients[-1]
-        client.is_connected = False
-        if client._disconnected is not None:
-            client._disconnected(client)
 
 
 @pytest.fixture
@@ -144,8 +51,8 @@ def fake_inverter(freezer: FrozenDateTimeFactory, enable_bluetooth: None) -> Gen
         yield inverter
 
 
-def inject_advert(hass: HomeAssistant, address: str = ADDRESS, name: str = NAME) -> None:
-    """Make HA hear a connectable advert, so the address resolves to a BLEDevice."""
+def inject_advert(hass: HomeAssistant, address: str = ADDRESS, name: str = NAME, connectable: bool = True) -> None:
+    """Make HA hear an advert; a connectable one makes the address resolve to a BLEDevice."""
     inject_bluetooth_service_info_bleak(
         hass,
         BluetoothServiceInfoBleak(
@@ -158,7 +65,7 @@ def inject_advert(hass: HomeAssistant, address: str = ADDRESS, name: str = NAME)
             source="local",
             device=generate_ble_device(address=address, name=name),
             advertisement=generate_advertisement_data(local_name=name),
-            connectable=True,
+            connectable=connectable,
             time=monotonic_time_coarse(),
             tx_power=None,
         ),

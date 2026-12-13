@@ -43,6 +43,11 @@ class DeltaClient:
         self._pending: asyncio.Future[bytes] | None = None
         self._cancel_idle: CALLBACK_TYPE | None = None
 
+    @property
+    def link_down(self) -> bool:
+        """Nothing is connected and no read is trying to connect."""
+        return self._client is None and not self._lock.locked()
+
     async def async_read(self, keys: Sequence[str]) -> dict[str, Any]:
         """Read allowlisted keys in order; any failure drops the link before it propagates."""
         reads = [BY_KEY[key] for key in keys]

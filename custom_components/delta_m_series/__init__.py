@@ -2,8 +2,9 @@
 
 from typing import Final
 
+from homeassistant.components import bluetooth
 from homeassistant.const import CONF_ADDRESS, EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 
 from .client import DeltaClient
 from .const import CONF_KEY
@@ -27,6 +28,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
 
     coordinator = DeltaCoordinator(hass, entry, client)
     entry.runtime_data = coordinator
+
+    @callback
+    def _on_advert(info: bluetooth.BluetoothServiceInfoBleak) -> None:
+        if info.connectable and client.link_down and not coordinator.last_update_success:
+            # Not eager: HA stores the advert only after this callback returns.
+            entry.async_create_background_task(
+                hass, coordinator.async_request_refresh(), name=f"{entry.title} advert refresh", eager_start=False
+            )
+
+    entry.async_on_unload(bluetooth.async_register_advertisement_callback(hass, _on_advert, entry.data[CONF_ADDRESS]))
     if serial:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         # After the sensors restore, so the energy guards are seeded before the first read.
