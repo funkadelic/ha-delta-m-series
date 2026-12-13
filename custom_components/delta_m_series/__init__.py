@@ -1,5 +1,6 @@
 """Delta M-series solar inverter integration."""
 
+import logging
 from typing import Final
 
 from homeassistant.components import bluetooth
@@ -10,11 +11,14 @@ from .client import DeltaClient
 from .const import CONF_KEY
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 
+_LOGGER = logging.getLogger(__name__)
+
 PLATFORMS: Final = [Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> None:
     """Publish at once for a known serial; a new entry reads its serial first."""
+    _LOGGER.debug("Setting up entry %s", entry.title)
     serial = "" if entry.unique_id == entry.data[CONF_KEY] else entry.unique_id or ""
     suffix = entry.data[CONF_KEY].partition("-")[2]  # keys are "<M4|M8>-<4 digits>"
     client = DeltaClient(hass, entry.data[CONF_ADDRESS], serial, suffix)

@@ -1,8 +1,10 @@
 """An advert after a failed poll brings the readings back; adverts never disturb a working or sleeping link."""
 
 import asyncio
+import logging
 from datetime import timedelta
 
+import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
@@ -10,10 +12,10 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series.client import BY_KEY
-from custom_components.delta_m_series.const import NAK_BACKOFF_COUNT
+from custom_components.delta_m_series.const import ADVERT_WAIT_SECONDS, NAK_BACKOFF_COUNT, POLL_INTERVAL_SECONDS
 
 from .captured import M4_NIGHT_REPLIES, SERIAL
-from .conftest import FakeInverter, inject_advert, poll, setup_entry, state_of
+from .conftest import ADDRESS, FakeInverter, inject_advert, poll, setup_entry, state_of
 
 SERIAL_REQUEST = BY_KEY["serial_number"].request
 
@@ -121,3 +123,56 @@ async def test_adverts_leave_night_polling_alone(
     assert not fake_inverter.clients[0].is_connected
     assert len(fake_inverter.connect_addresses) == 1
     assert entry.runtime_data.update_interval == timedelta(seconds=300)
+
+
+async def start_poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """Fire the next poll and let it reach its wait for an advert."""
+    freezer.tick(timedelta(seconds=POLL_INTERVAL_SECONDS + 1))
+    async_fire_time_changed(hass)
+    for _ in range(10):
+        await asyncio.sleep(0)
+
+
+async def test_silent_inverter_fails_the_poll_quietly(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A gap must not dial a silent inverter or put warnings in the user's log."""
+    await setup_entry(hass)
+    fake_inverter.drop()
+    await start_poll(hass, freezer)
+    freezer.tick(timedelta(seconds=ADVERT_WAIT_SECONDS + 1))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "ac_power").state == "unavailable"
+    assert len(fake_inverter.connect_addresses) == 1
+    assert [r for r in caplog.records if r.name.startswith("custom_components") and r.levelno >= logging.WARNING] == []
+
+
+async def test_poll_waits_for_the_advert_after_a_drop(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The ordinary reconnect after a released link must not flicker the sensors to unavailable."""
+    caplog.set_level(logging.INFO)
+    await setup_entry(hass)
+    fake_inverter.drop()
+    await start_poll(hass, freezer)
+    inject_advert(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "ac_power").state == "1003"
+    assert len(fake_inverter.clients) == 2
+    assert "is unavailable" not in caplog.text
+
+
+async def test_setup_and_connects_are_logged(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The soak check counts reloads and connect attempts, failed ones included, from the debug log."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
+    await setup_entry(hass)
+    assert caplog.text.count("Setting up entry M4-TL-US 7890") == 1
+    assert caplog.text.count(f"Connecting to {ADDRESS}") == 1
+
+    await fail_poll(hass, fake_inverter, freezer)
+    fake_inverter.connect_error = BleakError("busy")
+    inject_advert(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert caplog.text.count(f"Connecting to {ADDRESS}") == 2

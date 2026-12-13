@@ -4,6 +4,7 @@ from bleak_retry_connector import BLEAK_TIMEOUT
 
 from custom_components.delta_m_series.const import (
     ADVERT_GAP_MAX_SECONDS,
+    ADVERT_WAIT_SECONDS,
     CLIENT_IDLE_DISCONNECT_SECONDS,
     CONNECT_ATTEMPTS,
     CONNECT_BUDGET_SECONDS,
@@ -29,6 +30,7 @@ def test_durations_are_positive_ints() -> None:
     """A float, bool or zero here turns every timer built on it into a silent bug."""
     for value in (
         ADVERT_GAP_MAX_SECONDS,
+        ADVERT_WAIT_SECONDS,
         IDLE_DISCONNECT_SECONDS,
         CONNECT_TIMEOUT_SECONDS,
         POLL_INTERVAL_SECONDS,
@@ -77,3 +79,8 @@ def test_poll_keys_are_allowlisted_reads() -> None:
     assert keys <= {read.key for read in READS}
     assert "serial_number" not in keys
     assert "ac_power" in keys
+
+
+def test_advert_wait_is_longer_than_the_advert_gap_and_shorter_than_a_poll() -> None:
+    """A wait under the gap would give up while the inverter is still advertising; past a poll it would overlap the next."""
+    assert ADVERT_GAP_MAX_SECONDS < ADVERT_WAIT_SECONDS < POLL_INTERVAL_SECONDS

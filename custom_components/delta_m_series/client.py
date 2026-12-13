@@ -98,6 +98,7 @@ class DeltaClient:
                     self._hass, self._address, bluetooth.BluetoothReachabilityIntent.CONNECTION
                 )
             )
+        _LOGGER.debug("Connecting to %s", self._address)
         async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
             started = time.monotonic()
             client = await establish_connection(
