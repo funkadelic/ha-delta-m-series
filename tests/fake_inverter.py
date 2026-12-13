@@ -41,8 +41,13 @@ class FakeBleakClient:
             return
         if (reply := self._inverter.replies[key]) is not None:
             raw = bytes.fromhex(reply)
-            for start in range(0, len(raw), 20):
-                asyncio.get_running_loop().call_soon(self._deliver, raw[start : start + 20])
+            size = self._inverter.fragment_size
+            fragments = self._inverter.fault(key, [raw[start : start + size] for start in range(0, len(raw), size)])
+            for fragment in fragments:
+                if self._inverter.held is None:
+                    asyncio.get_running_loop().call_soon(self._deliver, fragment)
+                else:
+                    self._inverter.held.append((self, fragment))
 
     def _deliver(self, fragment: bytes) -> None:
         assert self._notify is not None
@@ -66,6 +71,9 @@ class FakeInverter:
         self.errors: dict[str, Exception] = {}
         self.connect_error: Exception | None = None
         self.drop_on: str | None = None  # drop the link as this read is written
+        self.fragment_size = 20
+        self.fault: Callable[[str, list[bytes]], list[bytes]] = lambda _key, fragments: fragments  # damage one reply
+        self.held: list[tuple[FakeBleakClient, bytes]] | None = None  # when a list, notifications wait here
         self.clients: list[FakeBleakClient] = []
         self.connect_addresses: list[str] = []
         self.max_attempts: list[int] = []
@@ -93,6 +101,13 @@ class FakeInverter:
         client = FakeBleakClient(self, disconnected_callback)
         self.clients.append(client)
         return client
+
+    def release(self) -> None:
+        """Deliver every held notification now, each on the link it was sent on."""
+        assert self.held is not None
+        held, self.held = self.held, []
+        for client, fragment in held:
+            client._deliver(fragment)
 
     def drop(self) -> None:
         """The inverter drops the current link."""
