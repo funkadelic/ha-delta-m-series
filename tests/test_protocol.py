@@ -154,8 +154,9 @@ NAK_KEYS = ["ac_power", "ac_voltage", "ac_current", "ac_frequency"]
 
 @pytest.mark.parametrize("key", NAK_KEYS)
 def test_captured_night_nak_means_value_not_available(key):
+    request, frame = BY_KEY[key].request, h(M4_NIGHT_REPLIES[key])
     with pytest.raises(ValueNotAvailable):
-        parse_reply(BY_KEY[key].request, h(M4_NIGHT_REPLIES[key]))
+        parse_reply(request, frame)
 
 
 def test_value_not_available_is_not_a_protocol_error():
@@ -172,8 +173,9 @@ def test_value_not_available_is_not_a_protocol_error():
     ],
 )
 def test_corrupt_nak_is_a_protocol_error(key, reply):
+    request, frame = BY_KEY[key].request, h(reply)
     with pytest.raises(ProtocolError):
-        parse_reply(BY_KEY[key].request, h(reply))
+        parse_reply(request, frame)
 
 
 def test_frame_helpers_rebuild_captured_frames():

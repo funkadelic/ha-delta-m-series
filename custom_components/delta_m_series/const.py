@@ -10,7 +10,9 @@ FIRMWARE_READ_ONCE: Final = False  # power and safety firmware read a placeholde
 DOMAIN: Final = "delta_m_series"
 CONF_KEY: Final = "key"  # discovery key: model prefix and the advertised 4-digit suffix
 CONF_MODEL: Final = "model"
-POLL_INTERVAL_SECONDS: Final = 30  # held polls were answered every time at 30 s, leaving a missed poll inside the idle limit
+POLL_INTERVAL_SECONDS: Final = (
+    30  # held polls were answered every time at 30 s; a failed poll drops the link, so the next one reconnects
+)
 REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; a clean PC request took up to 4.5 s, proxy reads averaged at most 0.2 s
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
 CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read; slowest proxy connect 1.4 s

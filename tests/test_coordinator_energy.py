@@ -56,6 +56,11 @@ async def test_lifetime_lower_value_rejected(
     await poll(hass, freezer)
     assert state_of(hass, "lifetime_energy").state == "26299300"
 
+    fake_inverter.replies["lifetime_energy"] = M4_NIGHT_REPLIES["lifetime_energy"]
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26299300"
+    assert len(warnings_of(caplog)) == 2
+
 
 async def test_lifetime_equal_value_accepted(
     hass: HomeAssistant,

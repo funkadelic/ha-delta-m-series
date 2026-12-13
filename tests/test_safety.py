@@ -59,6 +59,9 @@ def test_modules_import_only_allowlist_names_from_protocol() -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom) and node.module == "protocol":
                 imported |= {alias.name for alias in node.names}
+            # The module object itself exposes every frame builder.
+            if isinstance(node, ast.Import | ast.ImportFrom) and "protocol" in {alias.name for alias in node.names}:
+                imported.add("protocol")
     assert imported
     assert imported <= ALLOWED_PROTOCOL_NAMES, f"unexpected protocol imports: {imported - ALLOWED_PROTOCOL_NAMES}"
 

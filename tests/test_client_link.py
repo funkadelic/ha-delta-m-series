@@ -84,6 +84,7 @@ async def test_idle_timer_cancelled_by_stop(
     """A timer left behind by a stopped client would fire into a torn-down entry."""
     await link.async_read(POLL_KEYS)
     await link.async_stop()
+    assert link._cancel_idle is None
     await go_idle(hass, freezer)
     assert len(fake_inverter.clients) == 1
 

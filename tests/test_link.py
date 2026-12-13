@@ -13,7 +13,7 @@ from custom_components.delta_m_series import client
 from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import POLL_INTERVAL_SECONDS
 
-from .captured import M4_DAY_REPLIES
+from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES
 from .conftest import FakeInverter, poll, setup_entry, state_of
 
 BAD_CRC = M4_DAY_REPLIES["ac_power"].replace("2b 03", "2c 03")
@@ -76,7 +76,7 @@ async def test_stray_notifications_change_nothing(
 ) -> None:
     """Junk or a valid frame arriving while no request waits must not break the next poll."""
     await setup_entry(hass)
-    for stray in ("ff 00", M4_DAY_REPLIES["ac_power"]):
+    for stray in ("ff 00", M4_NIGHT_REPLIES["ac_power"]):
         fake_inverter.clients[0].notify(stray)
     await poll(hass, freezer)
     assert state_of(hass, "ac_power").state == "1003"
@@ -92,7 +92,9 @@ async def test_drop_mid_poll_fails_the_poll_at_once(
     fake_inverter.drop_on = "ac_current"
     freezer.tick(timedelta(seconds=POLL_INTERVAL_SECONDS + 1))
     async_fire_time_changed(hass)
-    for _ in range(20):
+    for _ in range(100):
+        if not coordinator.last_update_success:
+            break
         await asyncio.sleep(0)
     assert coordinator.last_update_success is False
     await hass.async_block_till_done(wait_background_tasks=True)

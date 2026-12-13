@@ -87,7 +87,7 @@ async def test_late_reply_after_an_interrupted_read_is_ignored(fake_inverter: Fa
         await task
 
     fake_inverter.replies["ac_power"] = M4_DAY_REPLIES["ac_power"]
-    fake_inverter.clients[0].notify(M4_DAY_REPLIES["ac_power"])
+    fake_inverter.clients[0].notify(M4_NIGHT_REPLIES["ac_power"])  # a NAK, so consuming it would blank ac_power
     assert await link.async_read(POLL_KEYS) == M4_DAY_VALUES
 
 

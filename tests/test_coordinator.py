@@ -52,7 +52,7 @@ async def test_interval_30s_by_day(hass: HomeAssistant, fake_inverter: FakeInver
 async def test_interval_stays_fast_below_nak_count(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A lone daylight NAK poll must not slow polling."""
+    """NAK polls below the backoff count must not slow polling."""
     entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT - 1)
     assert interval(entry) == FAST
 
