@@ -4,16 +4,16 @@ from typing import Final
 
 ADVERT_GAP_MAX_SECONDS: Final = 2  # longest gap between adverts while nothing was connected, rounded up
 IDLE_DISCONNECT_SECONDS: Final = 55  # idle links this long survived every test; 60 s dropped every time
-CONNECT_TIMEOUT_SECONDS: Final = 10  # HA's floor; the proxy-path connect time is not yet measured
+CONNECT_TIMEOUT_SECONDS: Final = 10  # HA's floor; the first proxy connect took 1.4 s
 FIRMWARE_READ_ONCE: Final = False  # power and safety firmware read a placeholder 1.1.0 while waking up
 
 DOMAIN: Final = "delta_m_series"
 CONF_KEY: Final = "key"  # discovery key: model prefix and the advertised 4-digit suffix
 CONF_MODEL: Final = "model"
 POLL_INTERVAL_SECONDS: Final = 30  # held polls were answered every time at 30 s, leaving a missed poll inside the idle limit
-REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; the slowest request in a clean 11.5 h hold took 4.5 s
+REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; a clean PC request took up to 4.5 s, proxy reads averaged at most 0.2 s
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
-CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read
+CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read; slowest proxy connect 1.4 s
 CLIENT_IDLE_DISCONNECT_SECONDS: Final = 40  # held across 30 s polls; shorter than the 45 s idle gap that survived at night
 SLOW_POLL_SECONDS: Final = 300  # night polling once AC power stops answering, which frees the link for the app
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
