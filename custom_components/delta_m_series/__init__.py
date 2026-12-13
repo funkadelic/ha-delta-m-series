@@ -31,7 +31,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
 
     @callback
     def _on_advert(info: bluetooth.BluetoothServiceInfoBleak) -> None:
-        if info.connectable and client.link_down and not coordinator.last_update_success:
+        if not info.connectable:
+            return
+        client.adverts.heard()
+        if client.link_down and not coordinator.last_update_success:
             # Not eager: HA stores the advert only after this callback returns.
             entry.async_create_background_task(
                 hass, coordinator.async_request_refresh(), name=f"{entry.title} advert refresh", eager_start=False

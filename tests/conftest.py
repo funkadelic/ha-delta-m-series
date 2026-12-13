@@ -1,13 +1,14 @@
 """Shared fixtures: a fake inverter behind the BLE client, and entry and poll helpers."""
 
 import asyncio
-from collections.abc import Generator
+from collections.abc import AsyncGenerator, Generator
 from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
 from bluetooth_data_tools import monotonic_time_coarse
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant, State
@@ -20,6 +21,7 @@ from pytest_homeassistant.components.bluetooth import (
     patch_all_discovered_devices,
 )
 
+from custom_components.delta_m_series.client import DeltaClient
 from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN, POLL_INTERVAL_SECONDS
 
 from .captured import SERIAL
@@ -72,6 +74,17 @@ def inject_advert(hass: HomeAssistant, address: str = ADDRESS, name: str = NAME,
     )
 
 
+@pytest.fixture
+async def link(hass: HomeAssistant, fake_inverter: FakeInverter) -> AsyncGenerator[DeltaClient]:
+    """A client with no coordinator that hears injected adverts, stopped at teardown so no idle timer lingers."""
+    inject_advert(hass)
+    delta = DeltaClient(hass, ADDRESS, "", "")
+    unregister = bluetooth.async_register_advertisement_callback(hass, lambda _info: delta.adverts.heard(), ADDRESS)
+    yield delta
+    unregister()
+    await delta.async_stop()
+
+
 async def setup_entry(
     hass: HomeAssistant, *, unique_id: str = KEY, address: str = ADDRESS, advert: bool = True
 ) -> MockConfigEntry:
@@ -101,9 +114,9 @@ async def poll(
 
     With silent=True the clock moves again once the request is waiting, so its timeout can fire.
     """
-    if advert is not None:
-        inject_advert(hass, advert)
     freezer.tick(timedelta(seconds=seconds))
+    if advert is not None:
+        inject_advert(hass, advert)  # after the tick, so it is current when the poll runs
     async_fire_time_changed(hass)
     if silent:
         for _ in range(10):

@@ -15,6 +15,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 
+from .adverts import AdvertWatch
 from .const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
     CONNECT_ATTEMPTS,
@@ -42,6 +43,7 @@ class DeltaClient:
         self._assembler = FrameAssembler()
         self._pending: asyncio.Future[bytes] | None = None
         self._cancel_idle: CALLBACK_TYPE | None = None
+        self.adverts = AdvertWatch()
 
     @property
     def link_down(self) -> bool:
@@ -87,7 +89,9 @@ class DeltaClient:
     async def _connected(self) -> BleakClientWithServiceCache:
         if self._client is not None and self._client.is_connected:
             return self._client
-        device = bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True)
+        device = None
+        if await self.adverts.current():
+            device = bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True)
         if device is None:
             raise BleakNotFoundError(
                 bluetooth.async_address_reachability_diagnostics(
@@ -160,6 +164,7 @@ class DeltaClient:
             pending.set_result(frame)
 
     def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
+        self.adverts.forget()
         if client is self._client:
             self._client = None
             if self._pending is not None and not self._pending.done():
