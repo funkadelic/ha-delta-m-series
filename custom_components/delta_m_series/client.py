@@ -44,7 +44,7 @@ class DeltaClient:
             try:
                 client = await self._connected()
                 return {read.key: await self._request(client, read) for read in reads}
-            except BleakError, TimeoutError, ProtocolError:
+            except BleakError, TimeoutError, ProtocolError, asyncio.CancelledError:
                 await self._drop()
                 raise
             finally:
@@ -90,21 +90,27 @@ class DeltaClient:
                 disconnected_callback=self._on_disconnect,
                 max_attempts=CONNECT_ATTEMPTS,
             )
-            self._client = client
             connected = time.monotonic()
-            # The inverter drops a link whose first request is not the serial read.
-            await client.start_notify(NOTIFY_UUID, self._on_notify)
-            serial = await self._request(client, BY_KEY["serial_number"])
+            try:
+                # The inverter drops a link whose first request is not the serial read.
+                await client.start_notify(NOTIFY_UUID, self._on_notify)
+                serial = await self._request(client, BY_KEY["serial_number"])
+                if not serial:
+                    raise ProtocolError("inverter sent no serial number")
+                if self.serial and serial != self.serial:
+                    raise ProtocolError(f"expected serial {self.serial}, read {serial}")
+            except BaseException:
+                # Never leave a link whose serial was not verified for a later read to reuse.
+                with contextlib.suppress(BleakError):
+                    await client.disconnect()
+                raise
         _LOGGER.debug(
             "Connected to %s in %.2f s, serial read in %.0f ms",
             self._address,
             connected - started,
             (time.monotonic() - connected) * 1000,
         )
-        if not serial:
-            raise ProtocolError("inverter sent no serial number")
-        if self.serial and serial != self.serial:
-            raise ProtocolError(f"expected serial {self.serial}, read {serial}")
+        self._client = client
         self.serial = serial
         return client
 

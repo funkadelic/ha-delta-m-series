@@ -11,7 +11,7 @@ from custom_components.delta_m_series.client import BY_KEY, DeltaClient
 from custom_components.delta_m_series.const import POLL_KEYS
 from custom_components.delta_m_series.protocol import ProtocolError
 
-from .captured import M4_DAY_REPLIES, M4_DAY_VALUES, M4_NIGHT_REPLIES, ack_frame, nak_frame
+from .captured import M4_DAY_REPLIES, M4_DAY_VALUES, M4_NIGHT_REPLIES, SERIAL, ack_frame, nak_frame
 from .conftest import ADDRESS, FakeInverter, inject_advert, setup_entry
 
 SERIAL_REQUEST = BY_KEY["serial_number"].request
@@ -89,3 +89,25 @@ async def test_late_reply_after_an_interrupted_read_is_ignored(fake_inverter: Fa
     fake_inverter.replies["ac_power"] = M4_DAY_REPLIES["ac_power"]
     fake_inverter.clients[0].notify(M4_DAY_REPLIES["ac_power"])
     assert await link.async_read(POLL_KEYS) == M4_DAY_VALUES
+
+
+async def test_cancelled_connect_is_not_reused_without_the_serial_check(
+    hass: HomeAssistant, fake_inverter: FakeInverter, link: DeltaClient
+) -> None:
+    """A link interrupted before its serial was verified must never serve a later read."""
+    link.serial = SERIAL
+    fake_inverter.replies["serial_number"] = None
+    task = asyncio.create_task(link.async_read(POLL_KEYS))
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert fake_inverter.connections == [[SERIAL_REQUEST]]
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not fake_inverter.clients[0].is_connected
+
+    fake_inverter.replies["serial_number"] = ack_frame("serial_number", b"     OAG9999999999")
+    inject_advert(hass)
+    with pytest.raises(ProtocolError):
+        await link.async_read(POLL_KEYS)
+    assert fake_inverter.connections[1] == [SERIAL_REQUEST]
