@@ -1,12 +1,17 @@
 """Link failures: the poll fails, the link drops, and the next poll starts over with the serial read."""
 
+import asyncio
+from datetime import timedelta
+
 import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series import client
 from custom_components.delta_m_series.client import BY_KEY
+from custom_components.delta_m_series.const import POLL_INTERVAL_SECONDS
 
 from .captured import M4_DAY_REPLIES
 from .conftest import FakeInverter, poll, setup_entry, state_of
@@ -76,3 +81,27 @@ async def test_stray_notifications_change_nothing(
     await poll(hass, freezer)
     assert state_of(hass, "ac_power").state == "1003"
     assert len(fake_inverter.clients) == 1
+
+
+async def test_drop_mid_poll_fails_the_poll_at_once(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A drop while a request waits must end the poll now, not after the request timeout."""
+    await setup_entry(hass)
+    coordinator = hass.config_entries.async_entries("delta_m_series")[0].runtime_data
+    fake_inverter.drop_on = "ac_current"
+    freezer.tick(timedelta(seconds=POLL_INTERVAL_SECONDS + 1))
+    async_fire_time_changed(hass)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert coordinator.last_update_success is False
+    await hass.async_block_till_done(wait_background_tasks=True)
+    for key in ("ac_power", "ac_current"):
+        assert state_of(hass, key).state == "unavailable"
+    assert state_of(hass, "lifetime_energy").state == "26299280"
+
+    fake_inverter.drop_on = None
+    await poll(hass, freezer)
+    assert state_of(hass, "ac_power").state == "1003"
+    assert len(fake_inverter.clients) == 2
+    assert fake_inverter.connections[1][0] == BY_KEY["serial_number"].request

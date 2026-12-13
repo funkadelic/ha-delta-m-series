@@ -145,6 +145,8 @@ class DeltaClient:
     def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
         if client is self._client:
             self._client = None
+            if self._pending is not None and not self._pending.done():
+                self._pending.set_exception(BleakError("inverter disconnected"))
 
     async def _drop(self) -> None:
         self._stop_idle_timer()

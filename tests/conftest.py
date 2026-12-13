@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from bleak.exc import BleakError
 from bluetooth_data_tools import monotonic_time_coarse
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
@@ -54,6 +55,8 @@ class FakeBleakClient:
         self._notify = callback
 
     async def write_gatt_char(self, char: str, data: bytes, response: bool) -> None:
+        if not self.is_connected:
+            raise BleakError("not connected")
         assert char == WRITE_UUID
         assert response is False
         assert data in _KEY_BY_REQUEST, f"write is not an allowlisted read: {data.hex(' ')}"
@@ -61,6 +64,9 @@ class FakeBleakClient:
         self.writes.append(data)
         if key in self._inverter.errors:
             raise self._inverter.errors[key]
+        if key == self._inverter.drop_on:
+            self._inverter.drop()
+            return
         if (reply := self._inverter.replies[key]) is not None:
             raw = bytes.fromhex(reply)
             for start in range(0, len(raw), 20):
@@ -87,6 +93,7 @@ class FakeInverter:
         self.replies: dict[str, str | None] = {"serial_number": SERIAL_REPLY, **M4_DAY_REPLIES}
         self.errors: dict[str, Exception] = {}
         self.connect_error: Exception | None = None
+        self.drop_on: str | None = None  # drop the link as this read is written
         self.clients: list[FakeBleakClient] = []
         self.connect_addresses: list[str] = []
         self.max_attempts: list[int] = []
