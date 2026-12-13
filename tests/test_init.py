@@ -14,8 +14,8 @@ from homeassistant.helpers import device_registry as dr
 from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import DOMAIN
 
-from .captured import SERIAL
-from .conftest import ADDRESS, MODEL, FakeInverter, poll, setup_entry, state_of
+from .captured import SERIAL, ack_frame
+from .conftest import ADDRESS, KEY, MODEL, FakeInverter, poll, setup_entry, state_of
 
 DAY_STATES = [
     ("lifetime_energy", "26299280", "Wh"),
@@ -70,6 +70,16 @@ async def test_serial_mismatch_publishes_nothing(hass: HomeAssistant, fake_inver
     """An address that now belongs to another inverter must not feed this entry's sensors."""
     entry = await setup_entry(hass, unique_id="OAG0000000000")
     assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert hass.states.async_entity_ids("sensor") == []
+    assert not fake_inverter.clients[0].is_connected
+
+
+async def test_foreign_serial_is_not_adopted_by_a_key_only_entry(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """An address that resolves to another inverter must not bind this entry to its serial."""
+    fake_inverter.replies["serial_number"] = ack_frame("serial_number", b"     OAG0000001111")
+    entry = await setup_entry(hass)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.unique_id == KEY
     assert hass.states.async_entity_ids("sensor") == []
     assert not fake_inverter.clients[0].is_connected
 

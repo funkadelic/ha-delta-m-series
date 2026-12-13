@@ -26,8 +26,9 @@ BY_KEY = {read.key: read for read in READS}
 class DeltaClient:
     """One inverter's BLE link; connects on demand and replaces a dead link."""
 
-    def __init__(self, hass: HomeAssistant, address: str, serial: str) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, serial: str, suffix: str = "") -> None:
         self.serial = serial
+        self._suffix = suffix
         self._hass = hass
         self._address = address
         self._lock = asyncio.Lock()
@@ -99,6 +100,8 @@ class DeltaClient:
                     raise ProtocolError("inverter sent no serial number")
                 if self.serial and serial != self.serial:
                     raise ProtocolError(f"expected serial {self.serial}, read {serial}")
+                if not serial.endswith(self._suffix):
+                    raise ProtocolError(f"serial {serial} does not match advertised suffix {self._suffix}")
             except BaseException:
                 # Never leave a link whose serial was not verified for a later read to reuse.
                 with contextlib.suppress(BleakError):
