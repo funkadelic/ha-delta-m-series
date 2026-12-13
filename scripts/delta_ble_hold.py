@@ -21,7 +21,7 @@ from bleak.exc import BleakError
 # Repo layout first, then the script directory so a Windows copy beside protocol.py wins.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "custom_components" / "delta_m_series"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, parse_reply
+from protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, ValueNotAvailable, parse_reply
 
 
 def parse_gaps(spec: str) -> list[int]:
@@ -62,14 +62,13 @@ def classify(read, frame: bytes | None) -> tuple[str, str]:
     """Map a reply frame to (status, value): ACK, NAK, EXC, TIMEOUT or BAD."""
     if frame is None:
         return "TIMEOUT", ""
-    if frame[0] == 0x02 and frame[1] == 0x15:
-        return "NAK", ""
-    if frame[0] == 0x01 and frame[1] & 0x80:
-        return "EXC", ""
     try:
         return "ACK", str(read.decode(parse_reply(read.request, frame)))
+    except ValueNotAvailable:
+        return "NAK", ""
     except ProtocolError as err:
-        return "BAD", str(err)
+        # parse_reply checks the CRC before it reports a modbus exception.
+        return ("EXC", "") if str(err).startswith("modbus exception") else ("BAD", str(err))
 
 
 async def request(client, asm: FrameAssembler, got: asyncio.Queue, read, session: int, poll_no: int) -> tuple[str, str]:
@@ -136,7 +135,7 @@ async def poll(client, asm, got, dropped, gaps: deque, session: int) -> str:  # 
         emit(session, n, "adverts", "COUNT", value=seen)
         log(f"after {wait:3d}s idle: {'  '.join(results)}  adverts while connected: {seen}")
         if all(x.endswith("=TIMEOUT") for x in results):
-            return "DEAD"  # Windows can report the inverter's drop a minute late
+            return "DROP" if dropped.is_set() else "DEAD"  # Windows can report the inverter's drop a minute late
         check_stall(session)
     return ""
 
@@ -156,7 +155,7 @@ async def run_session(scanner: BleakScanner, gaps: deque, session: int) -> None:
     started = time.monotonic()
     try:
         await client.connect()
-    except (TimeoutError, OSError, BleakError) as err:
+    except (OSError, BleakError) as err:  # TimeoutError is an OSError
         emit(session, 0, "connect", "FAIL", value=repr(err))
         return log(f"connect failed: {err!r}")
     up = time.monotonic()
@@ -168,14 +167,14 @@ async def run_session(scanner: BleakScanner, gaps: deque, session: int) -> None:
     try:
         await client.start_notify(NOTIFY_UUID, on_notify)
         reason = await poll(client, asm, got, dropped, gaps, session)
-    except (TimeoutError, OSError, BleakError) as err:
+    except (OSError, BleakError) as err:
         log(f"session failed: {err!r}")
-        reason = "DROP" if dropped.is_set() else ""
+        reason = "DROP" if dropped.is_set() else "ERROR"
     held = round(time.monotonic() - up)
     if reason:
         emit(session, len(SCHEDULE) - len(gaps), "drop", reason, value=held)
     log(f"session {session} ended: {reason or 'schedule done'} after {held}s connected")
-    with contextlib.suppress(TimeoutError, OSError, BleakError):
+    with contextlib.suppress(OSError, BleakError):
         await client.disconnect()
 
 

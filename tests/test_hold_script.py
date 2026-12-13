@@ -11,10 +11,22 @@ from types import ModuleType
 
 import pytest
 
+from custom_components.delta_m_series.protocol import crc16_modbus
+
+from .captured import M4_NIGHT_REPLIES
+
 REPO_ROOT = Path(__file__).parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "delta_ble_hold.py"
 
-ALLOWED_PROTOCOL_NAMES = {"NOTIFY_UUID", "READS", "WRITE_UUID", "FrameAssembler", "ProtocolError", "parse_reply"}
+ALLOWED_PROTOCOL_NAMES = {
+    "NOTIFY_UUID",
+    "READS",
+    "WRITE_UUID",
+    "FrameAssembler",
+    "ProtocolError",
+    "ValueNotAvailable",
+    "parse_reply",
+}
 FRAME_BUILDING_TOKENS = ("fromhex", "serial_request", "modbus_request", "bytes((", "bytes([")
 
 # M8 lifetime energy reply from the capture.
@@ -61,14 +73,22 @@ def test_corrupt_reply_is_bad_not_a_value(monkeypatch: pytest.MonkeyPatch) -> No
 def test_nak_frame_is_classified_by_its_first_two_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Night NAKs are data; they must not be mistaken for bad frames."""
     hold = load(monkeypatch)
-    frame = bytes.fromhex("02 15 01 02 33 04 00 00 03")
+    frame = bytes.fromhex(M4_NIGHT_REPLIES["ac_power"])
     assert hold.classify(read_for(hold, "ac_power"), frame) == ("NAK", "")
+
+
+def test_corrupt_nak_or_exception_is_bad(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A frame that only looks like a NAK or an exception must not be logged as one."""
+    hold = load(monkeypatch)
+    assert hold.classify(read_for(hold, "ac_power"), bytes.fromhex("02 15 01 02 33 04 00 00 03"))[0] == "BAD"
+    assert hold.classify(read_for(hold, "pv_power"), bytes.fromhex("01 e5 02 00 00"))[0] == "BAD"
 
 
 def test_modbus_exception_frame_is_classified_exc(monkeypatch: pytest.MonkeyPatch) -> None:
     """The PV power read answers with an exception frame when unavailable."""
     hold = load(monkeypatch)
-    frame = bytes.fromhex("01 e5 02 00 00")
+    body = bytes.fromhex("01 e5 02")
+    frame = body + crc16_modbus(body).to_bytes(2, "little")
     assert hold.classify(read_for(hold, "pv_power"), frame) == ("EXC", "")
 
 
@@ -101,8 +121,17 @@ def test_script_imports_only_allowlist_names_from_protocol() -> None:
     tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
     imports = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "protocol"]
     imported = {alias.name for node in imports for alias in node.names}
+    # A plain module import exposes every frame builder.
+    imported |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "protocol"}
     assert imported
     assert imported <= ALLOWED_PROTOCOL_NAMES, f"unexpected protocol imports: {imported - ALLOWED_PROTOCOL_NAMES}"
+
+
+def test_script_sends_the_serial_read_before_any_probe() -> None:
+    """The inverter drops a link whose first request is not the serial read."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    serial = text.index("await request(client, asm, got, READS[0], session, 0)")
+    assert serial < text.index("for r in PROBES:")
 
 
 def test_script_builds_no_frames_itself() -> None:
