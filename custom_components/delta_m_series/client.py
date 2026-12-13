@@ -15,7 +15,13 @@ from homeassistant.components import bluetooth
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 
-from .const import CLIENT_IDLE_DISCONNECT_SECONDS, CONNECT_ATTEMPTS, CONNECT_BUDGET_SECONDS, REQUEST_TIMEOUT_SECONDS
+from .const import (
+    CLIENT_IDLE_DISCONNECT_SECONDS,
+    CONNECT_ATTEMPTS,
+    CONNECT_BUDGET_SECONDS,
+    READ_BUDGET_SECONDS,
+    REQUEST_TIMEOUT_SECONDS,
+)
 from .protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, Read, ValueNotAvailable, parse_reply
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,7 +50,8 @@ class DeltaClient:
             self._stop_idle_timer()
             try:
                 client = await self._connected()
-                return {read.key: await self._request(client, read) for read in reads}
+                deadline = time.monotonic() + READ_BUDGET_SECONDS
+                return {read.key: await self._request(client, read, deadline) for read in reads}
             except BleakError, TimeoutError, ProtocolError, asyncio.CancelledError:
                 await self._drop()
                 raise
@@ -121,11 +128,12 @@ class DeltaClient:
         self.serial = serial
         return client
 
-    async def _request(self, client: BleakClientWithServiceCache, read: Read) -> Any:
+    async def _request(self, client: BleakClientWithServiceCache, read: Read, deadline: float = float("inf")) -> Any:
         self._assembler.reset()
         self._pending = asyncio.get_running_loop().create_future()
         try:
-            async with asyncio.timeout(REQUEST_TIMEOUT_SECONDS):
+            # One budget for the whole poll, still capped per request.
+            async with asyncio.timeout(max(0.0, min(REQUEST_TIMEOUT_SECONDS, deadline - time.monotonic()))):
                 await client.write_gatt_char(WRITE_UUID, read.request, response=False)
                 frame = await self._pending
         finally:

@@ -13,6 +13,7 @@ from custom_components.delta_m_series.const import (
     NAK_BACKOFF_COUNT,
     POLL_INTERVAL_SECONDS,
     POLL_KEYS,
+    READ_BUDGET_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
     SLOW_POLL_SECONDS,
 )
@@ -32,6 +33,7 @@ def test_durations_are_positive_ints() -> None:
         CONNECT_TIMEOUT_SECONDS,
         POLL_INTERVAL_SECONDS,
         REQUEST_TIMEOUT_SECONDS,
+        READ_BUDGET_SECONDS,
         CONNECT_ATTEMPTS,
         CONNECT_BUDGET_SECONDS,
         CLIENT_IDLE_DISCONNECT_SECONDS,
@@ -62,6 +64,11 @@ def test_connect_budget_covers_every_library_attempt() -> None:
     """A budget under the library's own attempts would cut off the retry it exists for."""
     assert CONNECT_BUDGET_SECONDS > CONNECT_ATTEMPTS * BLEAK_TIMEOUT
     assert BLEAK_TIMEOUT >= CONNECT_TIMEOUT_SECONDS
+
+
+def test_read_budget_fits_between_one_request_and_the_next_poll() -> None:
+    """A budget under one request would fail every slow reply; one past the poll interval would overlap the next poll."""
+    assert REQUEST_TIMEOUT_SECONDS < READ_BUDGET_SECONDS < POLL_INTERVAL_SECONDS
 
 
 def test_poll_keys_are_allowlisted_reads() -> None:

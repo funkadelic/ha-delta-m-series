@@ -14,6 +14,7 @@ POLL_INTERVAL_SECONDS: Final = (
     30  # held polls were answered every time at 30 s; a failed poll drops the link, so the next one reconnects
 )
 REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; a clean PC request took up to 4.5 s, proxy reads averaged at most 0.2 s
+READ_BUDGET_SECONDS: Final = 15  # all of one poll's reads; two slow replies still fit, and it ends before the next poll
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
 CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read; slowest proxy connect 1.4 s
 CLIENT_IDLE_DISCONNECT_SECONDS: Final = 40  # held across 30 s polls; shorter than the 45 s idle gap that survived at night
