@@ -1,0 +1,79 @@
+"""The app capture, a synthetic serial and real M4 replies (midday and night) for tests; none carries a real serial."""
+
+from custom_components.delta_m_series.protocol import READS, crc16_arc
+
+_REQUESTS = {read.key: read.request for read in READS}
+
+# Requests the app sent, byte for byte. Every allowlisted read must match one.
+CAPTURED_REQUESTS = {
+    "serial_number": "02 05 01 02 00 09 ac 3a 03",
+    "firmware_system": "02 05 01 02 78 05 8e 3f 03",
+    "firmware_power": "02 05 01 02 79 05 8f af 03",
+    "firmware_safety": "02 05 01 02 7b 05 8e cf 03",
+    "lifetime_energy": "02 05 01 02 19 01 a6 6c 03",
+    "today_energy": "02 05 01 02 15 2d a2 b1 03",
+    "ac_power": "02 05 01 02 33 04 79 0f 03",
+    "ac_voltage": "02 05 01 02 33 01 b9 0c 03",
+    "ac_current": "02 05 01 02 33 03 38 cd 03",
+    "ac_frequency": "02 05 01 02 33 02 f9 0d 03",
+    "pv1_voltage": "02 05 01 02 1c 01 a5 3c 03",
+    "pv1_current": "02 05 01 02 1c 02 e5 3d 03",
+    "pv2_voltage": "02 05 01 02 24 01 b6 fc 03",
+    "pv2_current": "02 05 01 02 24 02 f6 fd 03",
+    "pv3_voltage": "02 05 01 02 2c 01 b1 3c 03",
+    "pv3_current": "02 05 01 02 2c 02 f1 3d 03",
+    "pv_power": "01 65 b3 b0 00 01 ab 61",
+}
+
+# The serial number reply arrives as two notifications at MTU 23.
+# The serial bytes are synthetic and the CRC was recomputed for them.
+SERIAL_FRAGMENTS = [
+    "02 06 01 14 00 09 20 20 20 20 20 4f 41 47 31 32 33 34 35 36",
+    "37 38 39 30 da ad 03",
+]
+
+
+def _frame(key: str, status: int, data: bytes) -> str:
+    request = _REQUESTS[key]
+    body = bytes((status, 0x01, len(data) + 2, request[4], request[5])) + data
+    return (b"\x02" + body + crc16_arc(body).to_bytes(2, "little") + b"\x03").hex(" ")
+
+
+def ack_frame(key: str, data: bytes) -> str:
+    """A valid ACK reply for the read named key, carrying data."""
+    return _frame(key, 0x06, data)
+
+
+def nak_frame(key: str) -> str:
+    """A valid NAK reply for the read named key, as the inverter sends at night."""
+    return _frame(key, 0x15, b"")
+
+
+SERIAL = "OAG1234567890"
+SERIAL_REPLY = ack_frame("serial_number", b"     " + SERIAL.encode())
+
+M4_DAY_REPLIES = {
+    "lifetime_energy": "02 06 01 0a 19 01 00 00 00 00 01 91 4b 90 6f 7a 03",
+    "today_energy": "02 06 01 06 15 2d 00 00 05 13 60 32 03",
+    "ac_power": "02 06 01 04 33 04 03 eb 98 2b 03",
+    "ac_voltage": "02 06 01 04 33 01 00 f4 c9 12 03",
+    "ac_current": "02 06 01 04 33 03 00 2c 68 88 03",
+    "ac_frequency": "02 06 01 04 33 02 17 74 37 42 03",
+}
+M4_DAY_VALUES = {
+    "lifetime_energy": 26299280,
+    "today_energy": 1299,
+    "ac_power": 1003,
+    "ac_voltage": 244,
+    "ac_current": 4.4,
+    "ac_frequency": 60.04,
+}
+
+M4_NIGHT_REPLIES = {
+    "lifetime_energy": "02 06 01 0a 19 01 00 00 00 00 01 91 46 7d ab a7 03",  # 26297981
+    "today_energy": "02 06 01 06 15 2d 00 00 1a 04 28 0c 03",  # 6660
+    "ac_power": "02 15 01 02 33 04 b8 cc 03",
+    "ac_voltage": "02 15 01 02 33 01 78 cf 03",
+    "ac_current": "02 15 01 02 33 03 f9 0e 03",
+    "ac_frequency": "02 15 01 02 33 02 38 ce 03",
+}

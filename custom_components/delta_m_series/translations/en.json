@@ -1,0 +1,25 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "bluetooth_confirm": {
+        "description": "Add the Delta inverter {name}? Home Assistant only reads from it over Bluetooth and never changes its settings. By day Home Assistant keeps the connection open, so the M Professional app can connect only at night."
+      }
+    },
+    "abort": {
+      "already_configured": "This inverter is already set up.",
+      "already_in_progress": "Setup for this inverter is already in progress.",
+      "not_supported": "This device's name doesn't match a Delta M4-TL-US or M8-TL-US inverter."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "lifetime_energy": {"name": "Lifetime energy"},
+      "today_energy": {"name": "Today's energy"},
+      "ac_power": {"name": "AC power"},
+      "ac_voltage": {"name": "AC voltage"},
+      "ac_current": {"name": "AC current"},
+      "ac_frequency": {"name": "AC frequency"}
+    }
+  }
+}

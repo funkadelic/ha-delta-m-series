@@ -6,33 +6,15 @@ from custom_components.delta_m_series.protocol import (
     READS,
     FrameAssembler,
     ProtocolError,
+    ValueNotAvailable,
     crc16_arc,
     expected_length,
     parse_reply,
 )
 
-BY_KEY = {r.key: r for r in READS}
+from .captured import CAPTURED_REQUESTS, M4_DAY_REPLIES, M4_NIGHT_REPLIES, SERIAL_FRAGMENTS, SERIAL_REPLY, ack_frame, nak_frame
 
-# Requests the app sent, byte for byte. Every allowlisted read must match one.
-CAPTURED_REQUESTS = {
-    "serial_number": "02 05 01 02 00 09 ac 3a 03",
-    "firmware_system": "02 05 01 02 78 05 8e 3f 03",
-    "firmware_power": "02 05 01 02 79 05 8f af 03",
-    "firmware_safety": "02 05 01 02 7b 05 8e cf 03",
-    "lifetime_energy": "02 05 01 02 19 01 a6 6c 03",
-    "today_energy": "02 05 01 02 15 2d a2 b1 03",
-    "ac_power": "02 05 01 02 33 04 79 0f 03",
-    "ac_voltage": "02 05 01 02 33 01 b9 0c 03",
-    "ac_current": "02 05 01 02 33 03 38 cd 03",
-    "ac_frequency": "02 05 01 02 33 02 f9 0d 03",
-    "pv1_voltage": "02 05 01 02 1c 01 a5 3c 03",
-    "pv1_current": "02 05 01 02 1c 02 e5 3d 03",
-    "pv2_voltage": "02 05 01 02 24 01 b6 fc 03",
-    "pv2_current": "02 05 01 02 24 02 f6 fd 03",
-    "pv3_voltage": "02 05 01 02 2c 01 b1 3c 03",
-    "pv3_current": "02 05 01 02 2c 02 f1 3d 03",
-    "pv_power": "01 65 b3 b0 00 01 ab 61",
-}
+BY_KEY = {r.key: r for r in READS}
 
 # M8 replies from the capture and their decoded values.
 M8_REPLIES = [
@@ -44,13 +26,6 @@ M8_REPLIES = [
     ("pv1_voltage", "02 06 01 04 1c 01 01 a2 40 68 03", 418),
     ("firmware_system", "02 06 01 05 78 05 03 02 03 81 18 03", "3.2.3"),
     ("pv_power", "01 65 b3 b0 00 01 02 05 62 7b 09", 1_378),
-]
-
-# The serial number reply arrives as two notifications at MTU 23.
-# The serial bytes are synthetic and the CRC was recomputed for them.
-SERIAL_FRAGMENTS = [
-    "02 06 01 14 00 09 20 20 20 20 20 4f 41 47 31 32 33 34 35 36",
-    "37 38 39 30 da ad 03",
 ]
 
 
@@ -121,7 +96,7 @@ def test_modbus_exception_reply_is_an_error():
         ("ac_power", "02 06 01 04 33 04 06 24 db 2e 03"),  # CRC flipped
         ("ac_voltage", "02 06 01 04 33 04 06 24 db 2f 03"),  # reply for a different read
         ("ac_power", "02 06 01 05 33 04 06 24 db 2f 03"),  # length byte wrong
-        ("ac_power", "02 15 01 04 33 04 06 24 db 2f 03"),  # NAK instead of ACK
+        ("ac_power", "02 15 01 04 33 04 06 24 db 2f 03"),  # NAK header on an ACK body, CRC fails
         ("ac_power", "02 06 02 04 33 04 06 24 db 2f 03"),  # wrong address
         ("ac_power", "02 06 01 04 33 04 06 24 db 2f 00"),  # no ETX
         ("pv_power", "ff ff"),  # too short; CRC of the empty payload matches
@@ -172,3 +147,38 @@ def test_serial_number_drops_nul_padding():
     frame = b"\x02" + body + crc16_arc(body).to_bytes(2, "little") + b"\x03"
     read = BY_KEY["serial_number"]
     assert read.decode(parse_reply(read.request, frame)) == "OAG1234567890"
+
+
+NAK_KEYS = ["ac_power", "ac_voltage", "ac_current", "ac_frequency"]
+
+
+@pytest.mark.parametrize("key", NAK_KEYS)
+def test_captured_night_nak_means_value_not_available(key):
+    request, frame = BY_KEY[key].request, h(M4_NIGHT_REPLIES[key])
+    with pytest.raises(ValueNotAvailable):
+        parse_reply(request, frame)
+
+
+def test_value_not_available_is_not_a_protocol_error():
+    """Corruption must never be swallowed as "night"."""
+    assert not issubclass(ValueNotAvailable, ProtocolError)
+
+
+@pytest.mark.parametrize(
+    ("key", "reply"),
+    [
+        ("ac_power", "02 15 01 02 33 04 b8 cd 03"),  # CRC flipped
+        ("ac_voltage", M4_NIGHT_REPLIES["ac_power"]),  # NAK for a different read
+        ("ac_power", "02 15 01 03 33 04 b8 cc 03"),  # length byte wrong
+    ],
+)
+def test_corrupt_nak_is_a_protocol_error(key, reply):
+    request, frame = BY_KEY[key].request, h(reply)
+    with pytest.raises(ProtocolError):
+        parse_reply(request, frame)
+
+
+def test_frame_helpers_rebuild_captured_frames():
+    assert ack_frame("lifetime_energy", h("00000000 01914b90")) == M4_DAY_REPLIES["lifetime_energy"]
+    assert nak_frame("ac_power") == M4_NIGHT_REPLIES["ac_power"]
+    assert " ".join(SERIAL_FRAGMENTS) == SERIAL_REPLY

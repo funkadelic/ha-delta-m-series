@@ -1,0 +1,163 @@
+"""Guard the BLE hold script: it must stay read-only and classify replies correctly.
+
+The inverter has no authentication, so any byte the script writes is acted on. The static
+checks fail if the script ever writes something other than an entry of protocol.READS.
+"""
+
+import ast
+import asyncio
+import importlib.util
+from collections import deque
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+from custom_components.delta_m_series.protocol import crc16_modbus
+
+from .captured import M4_NIGHT_REPLIES
+
+REPO_ROOT = Path(__file__).parent.parent
+SCRIPT = REPO_ROOT / "scripts" / "delta_ble_hold.py"
+
+ALLOWED_PROTOCOL_NAMES = {
+    "NOTIFY_UUID",
+    "READS",
+    "WRITE_UUID",
+    "FrameAssembler",
+    "ProtocolError",
+    "ValueNotAvailable",
+    "parse_reply",
+}
+FRAME_BUILDING_TOKENS = ("fromhex", "serial_request", "modbus_request", "bytes((", "bytes([")
+
+# M8 lifetime energy reply from the capture.
+LIFETIME_REPLY = "02 06 01 0a 19 01 00 00 00 00 03 88 c4 30 db 4d 03"
+
+
+def load(monkeypatch: pytest.MonkeyPatch, *flags: str) -> ModuleType:
+    """Import the script as a module, with `flags` as its command-line arguments."""
+    monkeypatch.setattr("sys.argv", ["delta_ble_hold.py", *flags])
+    spec = importlib.util.spec_from_file_location("delta_ble_hold_under_test", SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def read_for(module: ModuleType, key: str) -> object:
+    return next(r for r in module.READS if r.key == key)
+
+
+def test_missing_reply_is_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A silent inverter must be recorded as TIMEOUT, not crash or be logged as a value."""
+    hold = load(monkeypatch)
+    assert hold.classify(read_for(hold, "ac_power"), None) == ("TIMEOUT", "")
+
+
+def test_good_reply_is_acked_with_its_decoded_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A captured reply must decode, so the CSV value column matches the app."""
+    hold = load(monkeypatch)
+    frame = bytes.fromhex(LIFETIME_REPLY)
+    assert hold.classify(read_for(hold, "lifetime_energy"), frame) == ("ACK", "59294768")
+
+
+def test_corrupt_reply_is_bad_not_a_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A CRC failure must never be recorded as a reading."""
+    hold = load(monkeypatch)
+    frame = bytes.fromhex(LIFETIME_REPLY.replace("db 4d", "db 4e"))
+    status, value = hold.classify(read_for(hold, "lifetime_energy"), frame)
+    assert status == "BAD"
+    assert "CRC mismatch" in value
+
+
+def test_nak_frame_is_classified_by_its_first_two_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Night NAKs are data; they must not be mistaken for bad frames."""
+    hold = load(monkeypatch)
+    frame = bytes.fromhex(M4_NIGHT_REPLIES["ac_power"])
+    assert hold.classify(read_for(hold, "ac_power"), frame) == ("NAK", "")
+
+
+def test_corrupt_nak_or_exception_is_bad(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A frame that only looks like a NAK or an exception must not be logged as one."""
+    hold = load(monkeypatch)
+    assert hold.classify(read_for(hold, "ac_power"), bytes.fromhex("02 15 01 02 33 04 00 00 03"))[0] == "BAD"
+    assert hold.classify(read_for(hold, "pv_power"), bytes.fromhex("01 e5 02 00 00"))[0] == "BAD"
+
+
+def test_modbus_exception_frame_is_classified_exc(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PV power read answers with an exception frame when unavailable."""
+    hold = load(monkeypatch)
+    body = bytes.fromhex("01 e5 02")
+    frame = body + crc16_modbus(body).to_bytes(2, "little")
+    assert hold.classify(read_for(hold, "pv_power"), frame) == ("EXC", "")
+
+
+def test_all_flag_probes_every_read_after_the_serial(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--all must cover the 16 non-serial reads; the serial read is sent separately first."""
+    hold = load(monkeypatch, "--all")
+    assert list(hold.READS[1:]) == hold.PROBES
+    assert len(hold.PROBES) == 16
+
+
+def test_default_probes_are_the_three_headline_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without --all the poll stays small enough for a long hold."""
+    hold = load(monkeypatch)
+    assert [r.key for r in hold.PROBES] == ["lifetime_energy", "today_energy", "ac_power"]
+
+
+def test_script_has_one_write_and_it_sends_an_allowlisted_request() -> None:
+    """Any second write, or a payload other than read.request, could change inverter settings."""
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    writes = [
+        ast.unparse(node)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "write_gatt_char"
+    ]
+    assert writes == ["client.write_gatt_char(WRITE_UUID, read.request, response=False)"]
+
+
+def test_script_imports_only_allowlist_names_from_protocol() -> None:
+    """Importing a frame builder would open a path to bytes outside READS."""
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    imports = [n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "protocol"]
+    imported = {alias.name for node in imports for alias in node.names}
+    # A plain module import exposes every frame builder.
+    imported |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "protocol"}
+    assert imported
+    assert imported <= ALLOWED_PROTOCOL_NAMES, f"unexpected protocol imports: {imported - ALLOWED_PROTOCOL_NAMES}"
+
+
+def test_script_sends_the_serial_read_before_any_probe() -> None:
+    """The inverter drops a link whose first request is not the serial read."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    serial = text.index("await request(client, asm, got, READS[0], session, 0)")
+    assert serial < text.index("for r in PROBES:")
+
+
+def test_script_builds_no_frames_itself() -> None:
+    """Hand-built bytes would bypass the allowlist that tests/test_protocol.py checks against the app."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    found = [token for token in FRAME_BUILDING_TOKENS if token in text]
+    assert not found, f"script builds frames with: {found}"
+
+
+@pytest.mark.parametrize(("status", "result", "gaps_left"), [("TIMEOUT", "DEAD", 1), ("ACK", "", 0)])
+async def test_a_round_of_timeouts_ends_the_session(
+    monkeypatch: pytest.MonkeyPatch, status: str, result: str, gaps_left: int
+) -> None:
+    """A link where every probe times out is dead and must not poll later gaps; one answer keeps it polling."""
+    hold = load(monkeypatch)
+    sent: list[str] = []
+
+    async def fake_request(_client, _asm, _got, read, _session, _poll_no):
+        sent.append(read.key)
+        return ("ACK", "1") if read.key == "serial_number" else (status, "")
+
+    monkeypatch.setattr(hold, "request", fake_request)
+    monkeypatch.setattr(hold, "emit", lambda *_args, **_kwargs: None)
+    gaps = deque([(1, 0), (2, 0)])
+    assert await hold.poll(None, None, None, asyncio.Event(), gaps, 1) == result
+    assert sent[0] == "serial_number"
+    assert len(gaps) == gaps_left
