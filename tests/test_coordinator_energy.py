@@ -62,6 +62,26 @@ async def test_lifetime_lower_value_rejected(
     assert len(warnings_of(caplog)) == 2
 
 
+async def test_lifetime_jump_rejected_until_time_allows_it(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A step the inverter could not have produced yet must stay out of the Energy dashboard until time allows it."""
+    caplog.set_level(logging.WARNING, logger="custom_components.delta_m_series")
+    await setup_entry(hass)
+    fake_inverter.replies["lifetime_energy"] = lifetime(26299680)
+    for _ in range(6):
+        await poll(hass, freezer)
+        assert state_of(hass, "lifetime_energy").state == "26299280"
+    warnings = warnings_of(caplog)
+    assert len(warnings) == 1
+    assert "26299680" in warnings[0]
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26299680"
+
+
 async def test_lifetime_equal_value_accepted(
     hass: HomeAssistant,
     fake_inverter: FakeInverter,

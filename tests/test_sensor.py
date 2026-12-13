@@ -14,12 +14,12 @@ async def test_night_ac_unavailable_energy_held(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
     """A NAKed AC reading must not show as 0 or unknown, and the energy counters must keep their numbers."""
-    fake_inverter.replies.update(M4_NIGHT_REPLIES)
+    fake_inverter.replies.update({key: M4_NIGHT_REPLIES[key] for key in AC_KEYS})
     await setup_entry(hass)
     for key in AC_KEYS:
         assert state_of(hass, key).state == "unavailable"
-    assert state_of(hass, "lifetime_energy").state == "26297981"
-    assert state_of(hass, "today_energy").state == "6660"
+    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert state_of(hass, "today_energy").state == "1299"
 
     fake_inverter.replies.update(M4_DAY_REPLIES)
     await poll(hass, freezer)
