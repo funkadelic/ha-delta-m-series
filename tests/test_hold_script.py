@@ -5,7 +5,9 @@ checks fail if the script ever writes something other than an entry of protocol.
 """
 
 import ast
+import asyncio
 import importlib.util
+from collections import deque
 from pathlib import Path
 from types import ModuleType
 
@@ -139,3 +141,23 @@ def test_script_builds_no_frames_itself() -> None:
     text = SCRIPT.read_text(encoding="utf-8")
     found = [token for token in FRAME_BUILDING_TOKENS if token in text]
     assert not found, f"script builds frames with: {found}"
+
+
+@pytest.mark.parametrize(("status", "result", "gaps_left"), [("TIMEOUT", "DEAD", 1), ("ACK", "", 0)])
+async def test_a_round_of_timeouts_ends_the_session(
+    monkeypatch: pytest.MonkeyPatch, status: str, result: str, gaps_left: int
+) -> None:
+    """A link where every probe times out is dead and must not poll later gaps; one answer keeps it polling."""
+    hold = load(monkeypatch)
+    sent: list[str] = []
+
+    async def fake_request(_client, _asm, _got, read, _session, _poll_no):
+        sent.append(read.key)
+        return ("ACK", "1") if read.key == "serial_number" else (status, "")
+
+    monkeypatch.setattr(hold, "request", fake_request)
+    monkeypatch.setattr(hold, "emit", lambda *_args, **_kwargs: None)
+    gaps = deque([(1, 0), (2, 0)])
+    assert await hold.poll(None, None, None, asyncio.Event(), gaps, 1) == result
+    assert sent[0] == "serial_number"
+    assert len(gaps) == gaps_left

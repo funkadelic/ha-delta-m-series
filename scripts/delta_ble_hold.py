@@ -77,7 +77,11 @@ async def request(client, asm: FrameAssembler, got: asyncio.Queue, read, session
     while not got.empty():
         got.get_nowait()
     sent = time.monotonic()
-    await client.write_gatt_char(WRITE_UUID, read.request, response=False)
+    try:
+        await client.write_gatt_char(WRITE_UUID, read.request, response=False)
+    except BleakError as err:
+        emit(session, poll_no, read.key, "WRITEFAIL", value=repr(err))
+        raise
     try:
         frame = await asyncio.wait_for(got.get(), timeout=2)
     except TimeoutError:
@@ -158,24 +162,26 @@ async def run_session(scanner: BleakScanner, gaps: deque, session: int) -> None:
     except (OSError, BleakError) as err:  # TimeoutError is an OSError
         emit(session, 0, "connect", "FAIL", value=repr(err))
         return log(f"connect failed: {err!r}")
-    up = time.monotonic()
-    emit(session, 0, "connect", "OK", round((up - started) * 1000), value=f"{up - SEEN['at']:.1f}")
-    log(f"connected {up - SEEN['at']:.1f}s after the advert")
-    if NO_SCAN:
-        await scanner.stop()
-    reason = ""
     try:
-        await client.start_notify(NOTIFY_UUID, on_notify)
-        reason = await poll(client, asm, got, dropped, gaps, session)
-    except (OSError, BleakError) as err:
-        log(f"session failed: {err!r}")
-        reason = "DROP" if dropped.is_set() else "ERROR"
-    held = round(time.monotonic() - up)
-    if reason:
-        emit(session, len(SCHEDULE) - len(gaps), "drop", reason, value=held)
-    log(f"session {session} ended: {reason or 'schedule done'} after {held}s connected")
-    with contextlib.suppress(OSError, BleakError):
-        await client.disconnect()
+        up = time.monotonic()
+        emit(session, 0, "connect", "OK", round((up - started) * 1000), value=f"{up - SEEN['at']:.1f}")
+        log(f"connected {up - SEEN['at']:.1f}s after the advert")
+        if NO_SCAN:
+            await scanner.stop()
+        reason = ""
+        try:
+            await client.start_notify(NOTIFY_UUID, on_notify)
+            reason = await poll(client, asm, got, dropped, gaps, session)
+        except (OSError, BleakError) as err:
+            log(f"session failed: {err!r}")
+            reason = "DROP" if dropped.is_set() else "ERROR"
+        held = round(time.monotonic() - up)
+        if reason:
+            emit(session, len(SCHEDULE) - len(gaps), "drop", reason, value=held)
+        log(f"session {session} ended: {reason or 'schedule done'} after {held}s connected")
+    finally:  # also on a CSV error or cancellation, so the inverter's only slot is freed
+        with contextlib.suppress(OSError, BleakError):
+            await client.disconnect()
 
 
 async def main() -> None:
