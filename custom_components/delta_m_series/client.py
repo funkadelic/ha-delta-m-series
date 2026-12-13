@@ -6,6 +6,7 @@ import logging
 import time
 from collections.abc import Sequence
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -42,6 +43,7 @@ class DeltaClient:
         self._client: BleakClientWithServiceCache | None = None
         self._assembler = FrameAssembler()
         self._pending: asyncio.Future[bytes] | None = None
+        self._requested: BleakClientWithServiceCache | None = None  # the link the latest request went out on
         self._cancel_idle: CALLBACK_TYPE | None = None
         self.adverts = AdvertWatch()
 
@@ -115,7 +117,7 @@ class DeltaClient:
             connected = time.monotonic()
             try:
                 # The inverter drops a link whose first request is not the serial read.
-                await client.start_notify(NOTIFY_UUID, self._on_notify)
+                await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))
                 serial = await self._request(client, BY_KEY["serial_number"])
                 if not serial:
                     raise ProtocolError("inverter sent no serial number")
@@ -140,6 +142,7 @@ class DeltaClient:
 
     async def _request(self, client: BleakClientWithServiceCache, read: Read, deadline: float = float("inf")) -> Any:
         self._assembler.reset()
+        self._requested = client
         self._pending = asyncio.get_running_loop().create_future()
         try:
             # One budget for the whole poll, still capped per request.
@@ -153,23 +156,24 @@ class DeltaClient:
         except ValueNotAvailable:
             return None
 
-    def _on_notify(self, _char: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _on_notify(self, client: BleakClientWithServiceCache, _char: BleakGATTCharacteristic, data: bytearray) -> None:
         pending = self._pending
+        if client is not self._requested or pending is None or pending.done():
+            return  # nothing waits on this link: a stray notification, or a late one from a replaced link
         try:
             frame = self._assembler.feed(bytes(data))
         except ProtocolError as err:
-            if pending is not None and not pending.done():
-                pending.set_exception(err)
+            pending.set_exception(err)
             return
-        if frame is not None and pending is not None and not pending.done():
+        if frame is not None:
             pending.set_result(frame)
 
     def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
         self.adverts.forget()
         if client is self._client:
             self._client = None
-            if self._pending is not None and not self._pending.done():
-                self._pending.set_exception(BleakError("inverter disconnected"))
+        if client is self._requested and self._pending is not None and not self._pending.done():
+            self._pending.set_exception(BleakError("inverter disconnected"))
 
     async def _drop(self) -> None:
         self._stop_idle_timer()
