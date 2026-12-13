@@ -19,6 +19,7 @@ from pytest_homeassistant.components.bluetooth import (
     generate_advertisement_data,
     generate_ble_device,
     inject_bluetooth_service_info_bleak,
+    patch_all_discovered_devices,
 )
 
 from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN, POLL_INTERVAL_SECONDS
@@ -134,7 +135,12 @@ class FakeInverter:
 def fake_inverter(freezer: FrozenDateTimeFactory, enable_bluetooth: None) -> Generator[FakeInverter]:
     # Freeze first: bluetooth's expiry timers would otherwise fall due the moment time freezes.
     inverter = FakeInverter()
-    with patch("custom_components.delta_m_series.client.establish_connection", inverter.establish):
+    # HA forgets unlisted devices every 300 s, which would race a 300 s poll.
+    heard = [generate_ble_device(address=address, name=NAME) for address in (ADDRESS, NEW_ADDRESS)]
+    with (
+        patch("custom_components.delta_m_series.client.establish_connection", inverter.establish),
+        patch_all_discovered_devices(heard),
+    ):
         yield inverter
 
 
