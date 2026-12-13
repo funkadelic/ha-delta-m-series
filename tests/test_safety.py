@@ -93,7 +93,7 @@ async def test_every_write_was_captured_from_the_app(
 async def test_unknown_key_writes_nothing(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
     """A key outside the allowlist must fail before anything is written, even after valid keys."""
     inject_advert(hass)
-    client = DeltaClient(hass, ADDRESS, "")
+    client = DeltaClient(hass, ADDRESS, "", "")
     with pytest.raises(KeyError):
         await client.async_read(["firmware_system", "not_a_key"])
     assert fake_inverter.connections == []

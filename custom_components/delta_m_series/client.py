@@ -26,7 +26,7 @@ BY_KEY = {read.key: read for read in READS}
 class DeltaClient:
     """One inverter's BLE link; connects on demand and replaces a dead link."""
 
-    def __init__(self, hass: HomeAssistant, address: str, serial: str, suffix: str = "") -> None:
+    def __init__(self, hass: HomeAssistant, address: str, serial: str, suffix: str) -> None:
         self.serial = serial
         self._suffix = suffix
         self._hass = hass
@@ -90,6 +90,10 @@ class DeltaClient:
                 self._address,
                 disconnected_callback=self._on_disconnect,
                 max_attempts=CONNECT_ATTEMPTS,
+                # A retry may need a different proxy than the first attempt.
+                ble_device_callback=lambda: (
+                    bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True) or device
+                ),
             )
             connected = time.monotonic()
             try:
@@ -104,7 +108,7 @@ class DeltaClient:
                     raise ProtocolError(f"serial {serial} does not match advertised suffix {self._suffix}")
             except BaseException:
                 # Never leave a link whose serial was not verified for a later read to reuse.
-                with contextlib.suppress(BleakError):
+                with contextlib.suppress(BleakError, TimeoutError):
                     await client.disconnect()
                 raise
         _LOGGER.debug(
@@ -152,5 +156,5 @@ class DeltaClient:
         self._stop_idle_timer()
         client, self._client = self._client, None
         if client is not None:
-            with contextlib.suppress(BleakError):
+            with contextlib.suppress(BleakError, TimeoutError):
                 await client.disconnect()

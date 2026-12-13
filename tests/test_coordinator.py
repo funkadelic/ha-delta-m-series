@@ -29,7 +29,7 @@ def interval(entry: MockConfigEntry) -> timedelta | None:
 async def night_entry(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, polls: int
 ) -> MockConfigEntry:
-    """Set up at night (poll 1), then run until the given number of night polls have happened."""
+    """Set up at night (poll 1), then run until `polls` night polls have happened."""
     fake_inverter.replies.update(M4_NIGHT_REPLIES)
     entry = await setup_entry(hass)
     for _ in range(polls - 1):

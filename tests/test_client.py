@@ -22,7 +22,7 @@ POLL_REQUESTS = [BY_KEY[key].request for key in POLL_KEYS]
 async def link(hass: HomeAssistant, fake_inverter: FakeInverter) -> AsyncGenerator[DeltaClient]:
     """A client with no coordinator, stopped at teardown so no idle timer lingers."""
     inject_advert(hass)
-    delta = DeltaClient(hass, ADDRESS, "")
+    delta = DeltaClient(hass, ADDRESS, "", "")
     yield delta
     await delta.async_stop()
 

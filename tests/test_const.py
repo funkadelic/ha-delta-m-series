@@ -43,7 +43,7 @@ def test_durations_are_positive_ints() -> None:
 
 
 def test_firmware_read_once_is_a_bool() -> None:
-    """A truthy non-bool would make the per-connection firmware read branch ambiguous."""
+    """The firmware-read flag must be a real bool, not a truthy stand-in."""
     assert isinstance(FIRMWARE_READ_ONCE, bool)
 
 

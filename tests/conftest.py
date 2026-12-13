@@ -97,6 +97,7 @@ class FakeInverter:
         self.clients: list[FakeBleakClient] = []
         self.connect_addresses: list[str] = []
         self.max_attempts: list[int] = []
+        self.retry_addresses: list[str] = []  # address the retry device callback resolves
 
     @property
     def connections(self) -> list[list[bytes]]:
@@ -113,6 +114,8 @@ class FakeInverter:
     ) -> FakeBleakClient:
         self.connect_addresses.append(device.address)
         self.max_attempts.append(max_attempts)
+        if (callback := _kwargs.get("ble_device_callback")) is not None:
+            self.retry_addresses.append(callback().address)
         if self.connect_error is not None:
             raise self.connect_error
         client = FakeBleakClient(self, disconnected_callback)
@@ -197,7 +200,7 @@ async def poll(
 
 
 def state_of(hass: HomeAssistant, key: str) -> State:
-    """The state of the sensor with the given key, found through its unique_id."""
+    """The state of the `key` sensor, found through its unique_id."""
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_{key}")
     assert entity_id is not None, f"no sensor registered for {key}"
     state = hass.states.get(entity_id)

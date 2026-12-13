@@ -22,7 +22,7 @@ LIFETIME_REPLY = "02 06 01 0a 19 01 00 00 00 00 03 88 c4 30 db 4d 03"
 
 
 def load(monkeypatch: pytest.MonkeyPatch, *flags: str) -> ModuleType:
-    """Import the script as a module with the given command-line flags."""
+    """Import the script as a module, with `flags` as its command-line arguments."""
     monkeypatch.setattr("sys.argv", ["delta_ble_hold.py", *flags])
     spec = importlib.util.spec_from_file_location("delta_ble_hold_under_test", SCRIPT)
     assert spec is not None
@@ -37,7 +37,7 @@ def read_for(module: ModuleType, key: str) -> object:
 
 
 def test_missing_reply_is_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A silent inverter must be recorded as TIMEOUT, not crash or read as a value."""
+    """A silent inverter must be recorded as TIMEOUT, not crash or be logged as a value."""
     hold = load(monkeypatch)
     assert hold.classify(read_for(hold, "ac_power"), None) == ("TIMEOUT", "")
 

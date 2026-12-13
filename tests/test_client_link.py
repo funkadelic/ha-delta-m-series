@@ -26,7 +26,7 @@ POLL_REQUESTS = [BY_KEY[key].request for key in POLL_KEYS]
 async def link(hass: HomeAssistant, fake_inverter: FakeInverter) -> AsyncGenerator[DeltaClient]:
     """A client with no coordinator, stopped at teardown so no idle timer lingers."""
     inject_advert(hass)
-    delta = DeltaClient(hass, ADDRESS, "")
+    delta = DeltaClient(hass, ADDRESS, "", "")
     yield delta
     await delta.async_stop()
 
@@ -160,7 +160,7 @@ async def test_serial_first_old_client_callback_ignored(fake_inverter: FakeInver
 async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
     """Padding must not reject the right inverter; one changed character must reject the wrong one."""
     inject_advert(hass)
-    pinned = DeltaClient(hass, ADDRESS, SERIAL)
+    pinned = DeltaClient(hass, ADDRESS, SERIAL, "")
     fake_inverter.replies["serial_number"] = ack_frame("serial_number", SERIAL.encode() + b"\x00\x00")
     await pinned.async_read(POLL_KEYS)
     await pinned.async_stop()
