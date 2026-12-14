@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.1.0...v0.2.0) (2026-12-14)
+
+
+### Added
+
+* list inverters in range under Add integration ([#10](https://github.com/funkadelic/ha-delta-m-series/issues/10)) ([0f284e7](https://github.com/funkadelic/ha-delta-m-series/commit/0f284e75655e0843e97ed71a546450109734089c))
+* poll every 30 minutes while the inverter sleeps at night ([#8](https://github.com/funkadelic/ha-delta-m-series/issues/8)) ([4403c92](https://github.com/funkadelic/ha-delta-m-series/commit/4403c922c1aeccd469baa33b7e4e341201172548))
+
 ## 0.1.0 (2026-12-14)
 
 
