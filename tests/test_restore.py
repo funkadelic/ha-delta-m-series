@@ -77,7 +77,7 @@ STORED = {"lifetime_energy": 26299280, "today_energy": 1299}
 async def test_first_reading_after_a_restart_may_jump_but_the_next_may_not(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Energy made while HA was down must show at once, but only once: the rate bound holds from then on."""
+    """Energy made while HA was down must show at once; the rate bound holds from the next reading on."""
     entry = await setup_entry(hass)
     fake_inverter.replies["lifetime_energy"] = lifetime(26309280)
     await restart(hass, entry, STORED)

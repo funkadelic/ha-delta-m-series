@@ -136,7 +136,7 @@ async def start_poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> Non
 async def test_silent_inverter_fails_the_poll_quietly(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A gap must not dial a silent inverter or put warnings in the user's log."""
+    """A gap must not start connect attempts or put warnings in the user's log."""
     await setup_entry(hass)
     fake_inverter.drop()
     await start_poll(hass, freezer)
@@ -150,7 +150,7 @@ async def test_silent_inverter_fails_the_poll_quietly(
 async def test_poll_waits_for_the_advert_after_a_drop(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The ordinary reconnect after a released link must not flicker the sensors to unavailable."""
+    """The ordinary reconnect after a released link must not make the sensors briefly unavailable."""
     caplog.set_level(logging.INFO)
     await setup_entry(hass)
     fake_inverter.drop()
@@ -165,7 +165,7 @@ async def test_poll_waits_for_the_advert_after_a_drop(
 async def test_setup_and_connects_are_logged(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The soak check counts reloads and connect attempts, failed ones included, from the debug log."""
+    """The debug log must show every entry setup and connect attempt, failed ones included."""
     caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
     await setup_entry(hass)
     assert caplog.text.count("Setting up entry M4-TL-US 7890") == 1

@@ -1,4 +1,4 @@
-"""When a connect may start: only after an advert that is current."""
+"""Lets a connect start only after a current advert."""
 
 import asyncio
 import time
@@ -7,7 +7,7 @@ from .const import ADVERT_GAP_MAX_SECONDS, ADVERT_WAIT_SECONDS
 
 
 class AdvertWatch:
-    """Remembers when the inverter was last heard, so a connect only follows a current advert."""
+    """Remembers when the inverter was last heard."""
 
     def __init__(self) -> None:
         self._event = asyncio.Event()
@@ -20,7 +20,7 @@ class AdvertWatch:
         self._event.set()
 
     def forget(self) -> None:
-        """Adverts from before a link say nothing about the inverter after it."""
+        """Drop the last advert; it is from before the link that just ended."""
         self._heard = float("-inf")
 
     async def current(self) -> bool:

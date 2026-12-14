@@ -143,7 +143,7 @@ async def test_timeout_is_logged_with_a_reason(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A poll that times out must say why in the log, not end in an empty reason."""
+    """A poll that times out must log a reason."""
     monkeypatch.setattr(client, "REQUEST_TIMEOUT_SECONDS", 0.05)
     await setup_entry(hass)
     fake_inverter.replies["ac_power"] = None

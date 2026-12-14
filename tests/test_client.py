@@ -113,7 +113,7 @@ async def test_cancelled_connect_is_not_reused_without_the_serial_check(
 async def test_reconnect_waits_for_a_current_advert(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, link: DeltaClient, quiet_seconds: int
 ) -> None:
-    """Dialing on an advert from before the drop, or one that went stale, hits an inverter that is not listening."""
+    """An advert from before the drop, or a stale one, does not mean the inverter can be reached now."""
     await link.async_read(POLL_KEYS)
     fake_inverter.drop()
     if quiet_seconds:
