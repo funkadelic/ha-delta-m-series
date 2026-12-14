@@ -40,6 +40,11 @@ class InverterData:
     ac_voltage: int | None
     ac_current: float | None
     ac_frequency: float | None
+    pv1_voltage: int | None
+    pv1_current: float | None
+    pv2_voltage: int | None
+    pv2_current: float | None
+    pv_power: int | None
     status_code: int | None
     error_code: int | None
 

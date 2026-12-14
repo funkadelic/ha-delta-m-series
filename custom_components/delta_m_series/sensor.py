@@ -66,6 +66,34 @@ DESCRIPTIONS = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         suggested_display_precision=2,
     ),
+    SensorEntityDescription(
+        key="pv_power",
+        translation_key="pv_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+    ),
+    *(
+        SensorEntityDescription(
+            key=f"pv{string}_voltage",
+            translation_key=f"pv{string}_voltage",
+            device_class=SensorDeviceClass.VOLTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        )
+        for string in (1, 2)
+    ),
+    *(
+        SensorEntityDescription(
+            key=f"pv{string}_current",
+            translation_key=f"pv{string}_current",
+            device_class=SensorDeviceClass.CURRENT,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+            suggested_display_precision=1,
+        )
+        for string in (1, 2)
+    ),
     # Nobody knows what the numbers mean, so they show raw.
     *(SensorEntityDescription(key=key, translation_key=key, entity_category=EntityCategory.DIAGNOSTIC) for key in CODE_KEYS),
 )

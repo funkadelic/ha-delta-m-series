@@ -1,6 +1,6 @@
 """The app capture, a synthetic serial and real M4 replies (midday and night) for tests; none carries a real serial."""
 
-from custom_components.delta_m_series.protocol import READS, crc16_arc
+from custom_components.delta_m_series.protocol import READS, crc16_arc, crc16_modbus
 
 _REQUESTS = {read.key: read.request for read in READS}
 
@@ -43,7 +43,16 @@ def _frame(key: str, status: int, data: bytes) -> str:
 
 def ack_frame(key: str, data: bytes) -> str:
     """A valid ACK reply for the read named key, carrying data."""
+    request = _REQUESTS[key]
+    if request[0] == 0x01:  # a register read: its own frame, with a MODBUS CRC
+        body = request[:6] + bytes((len(data),)) + data
+        return (body + crc16_modbus(body).to_bytes(2, "little")).hex(" ")
     return _frame(key, 0x06, data)
+
+
+def number_frame(key: str, value: int) -> str:
+    """A valid ACK reply carrying a two-byte number."""
+    return ack_frame(key, value.to_bytes(2, "big"))
 
 
 def nak_frame(key: str) -> str:
@@ -76,6 +85,23 @@ CODE_REPLIES = {
     "status_code": "02 06 01 03 01 14 00 63 22 03",
     "error_code": "02 06 01 03 0e 28 00 42 21 03",
 }
+
+# Midday M4 string readings, currents in tenths.
+M4_PV_REPLIES = {
+    "pv1_voltage": number_frame("pv1_voltage", 269),
+    "pv1_current": number_frame("pv1_current", 28),
+    "pv2_voltage": number_frame("pv2_voltage", 348),
+    "pv2_current": number_frame("pv2_current", 6),
+    "pv_power": number_frame("pv_power", 932),
+}
+M4_PV_STATES = {"pv1_voltage": "269", "pv1_current": "2.8", "pv2_voltage": "348", "pv2_current": "0.6", "pv_power": "932"}
+# At night the strings NAK while PV power still answers a real 0 W.
+M4_PV_NIGHT_REPLIES = {
+    **{key: nak_frame(key) for key in M4_PV_REPLIES if key != "pv_power"},
+    "pv_power": number_frame("pv_power", 0),
+}
+# The inverter's refusal of a register it does not have.
+REGISTER_REFUSED = "01 e5 02 eb 51"
 
 M4_NIGHT_REPLIES = {
     "lifetime_energy": "02 06 01 0a 19 01 00 00 00 00 01 91 46 7d ab a7 03",  # 26297981

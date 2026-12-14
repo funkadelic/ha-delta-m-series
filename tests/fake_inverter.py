@@ -8,7 +8,7 @@ from bleak.exc import BleakError
 
 from custom_components.delta_m_series.protocol import READS, WRITE_UUID
 
-from .captured import CODE_REPLIES, M4_DAY_REPLIES, SERIAL_REPLY
+from .captured import CODE_REPLIES, M4_DAY_REPLIES, M4_PV_REPLIES, SERIAL_REPLY
 
 _KEY_BY_REQUEST = {read.request: read.key for read in READS}
 
@@ -69,7 +69,7 @@ class FakeInverter:
     """Replaces establish_connection; records every connection and what was written to it."""
 
     def __init__(self) -> None:
-        self.replies: dict[str, str | None] = {"serial_number": SERIAL_REPLY, **M4_DAY_REPLIES, **CODE_REPLIES}
+        self.replies: dict[str, str | None] = {"serial_number": SERIAL_REPLY, **M4_DAY_REPLIES, **M4_PV_REPLIES, **CODE_REPLIES}
         self.errors: dict[str, Exception] = {}
         self.connect_error: Exception | None = None
         self.drop_on: str | None = None  # drop the link as this read is written

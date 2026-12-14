@@ -121,8 +121,8 @@ def _parse_modbus(request: bytes, frame: bytes) -> bytes:
         raise ProtocolError(f"short modbus reply: {frame.hex(' ')}")
     if crc16_modbus(frame[:-2]).to_bytes(2, "little") != frame[-2:]:
         raise ProtocolError(f"modbus reply CRC mismatch: {frame.hex(' ')}")
-    if frame[1] & 0x80:
-        raise ProtocolError(f"modbus exception {frame[2]:#04x} for {request[2:4].hex()}")
+    if frame[1] == request[1] | 0x80:  # the inverter refuses a register it does not have
+        raise ValueNotAvailable(f"modbus exception {frame[2]:#04x} for {request[2:4].hex()}")
     if frame[:6] != request[:6] or len(frame) != 7 + frame[6] + 2:
         raise ProtocolError(f"modbus reply does not match request: {frame.hex(' ')}")
     return frame[7:-2]

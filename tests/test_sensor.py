@@ -9,7 +9,16 @@ from homeassistant.helpers.entity import EntityCategory
 
 from custom_components.delta_m_series.const import NAK_BACKOFF_COUNT
 
-from .captured import M4_DAY_REPLIES, M4_DAY_VALUES, M4_NIGHT_REPLIES, ack_frame, nak_frame
+from .captured import (
+    M4_DAY_REPLIES,
+    M4_DAY_VALUES,
+    M4_NIGHT_REPLIES,
+    M4_PV_NIGHT_REPLIES,
+    M4_PV_STATES,
+    REGISTER_REFUSED,
+    ack_frame,
+    nak_frame,
+)
 from .conftest import FakeInverter, poll, setup_entry, state_of
 
 AC_KEYS = ("ac_power", "ac_voltage", "ac_current", "ac_frequency")
@@ -127,3 +136,47 @@ async def test_codes_are_plain_diagnostic_numbers(
         await poll(hass, freezer)
         assert state_of(hass, key).state == "unavailable"
         assert state_of(hass, "ac_power").state == "1003"
+
+
+async def test_pv_readings_by_day(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """The M4's string and PV power readings show with their units."""
+    await setup_entry(hass)
+    for key, value in M4_PV_STATES.items():
+        assert state_of(hass, key).state == value
+        assert state_of(hass, key).attributes["state_class"] == "measurement"
+    expected = {"pv_power": ("power", "W"), "pv1_voltage": ("voltage", "V"), "pv2_current": ("current", "A")}
+    for key, (device_class, unit) in expected.items():
+        attributes = state_of(hass, key).attributes
+        assert (attributes["device_class"], attributes["unit_of_measurement"]) == (device_class, unit)
+
+
+async def test_night_shows_the_real_zero_and_blanks_the_strings(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """PV power keeps its own 0 W all night; the strings follow the AC readings, stray NAKs included."""
+    await setup_entry(hass)
+    string_keys = [key for key in M4_PV_NIGHT_REPLIES if key != "pv_power"]
+    fake_inverter.replies.update({key: M4_NIGHT_REPLIES[key] for key in AC_KEYS})
+    fake_inverter.replies.update(M4_PV_NIGHT_REPLIES)
+    for _ in range(NAK_BACKOFF_COUNT - 1):
+        await poll(hass, freezer)
+        assert state_of(hass, "pv_power").state == "0"
+        for key in string_keys:
+            assert state_of(hass, key).state == M4_PV_STATES[key]
+    await poll(hass, freezer)
+    assert state_of(hass, "pv_power").state == "0"
+    for key in (*AC_KEYS, *string_keys):
+        assert state_of(hass, key).state == "unavailable"
+
+
+async def test_a_refused_pv_power_read_costs_no_other_reading(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """An exception reply to the register read blanks PV power alone and keeps the link."""
+    await setup_entry(hass)
+    fake_inverter.replies["pv_power"] = REGISTER_REFUSED
+    await poll(hass, freezer)
+    assert state_of(hass, "pv_power").state == "unavailable"
+    assert state_of(hass, "ac_power").state == "1003"
+    assert state_of(hass, "status_code").state == "0"
+    assert len(fake_inverter.connections) == 1
