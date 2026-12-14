@@ -23,6 +23,8 @@ CAPTURED_REQUESTS = {
     "pv3_voltage": "02 05 01 02 2c 01 b1 3c 03",
     "pv3_current": "02 05 01 02 2c 02 f1 3d 03",
     "pv_power": "01 65 b3 b0 00 01 ab 61",
+    "status_code": "02 05 01 02 01 14 6d a3 03",
+    "error_code": "02 05 01 02 0e 28 68 42 03",
 }
 
 # The serial number reply arrives as two notifications at MTU 23.
@@ -67,6 +69,12 @@ M4_DAY_VALUES = {
     "ac_voltage": 244,
     "ac_current": 4.4,
     "ac_frequency": 60.04,
+}
+
+# The two code replies the app received, one data byte 00 each.
+CODE_REPLIES = {
+    "status_code": "02 06 01 03 01 14 00 63 22 03",
+    "error_code": "02 06 01 03 0e 28 00 42 21 03",
 }
 
 M4_NIGHT_REPLIES = {

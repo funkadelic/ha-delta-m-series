@@ -25,6 +25,8 @@ NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single 
 
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
+CODE_KEYS: Final = ("status_code", "error_code")
+MODEL_KEYS: Final = {"M4-TL-US": (*POLL_KEYS, *CODE_KEYS), "M8-TL-US": (*POLL_KEYS, *CODE_KEYS)}  # per model, in read order
 
 # Lifetime energy bounds, keyed on the advertised model.
 RATED_WATTS: Final = {"M4-TL-US": 4000, "M8-TL-US": 8000}

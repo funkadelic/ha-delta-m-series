@@ -1,8 +1,11 @@
 """Sensor states at night and on failed polls."""
 
+import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import EntityCategory
 
 from custom_components.delta_m_series.const import NAK_BACKOFF_COUNT
 
@@ -100,3 +103,27 @@ async def test_only_a_power_nak_keeps_live_readings(
     await poll(hass, freezer)
     assert state_of(hass, "ac_voltage").state == "unavailable"
     assert state_of(hass, "ac_power").state == "0"
+
+
+@pytest.mark.parametrize("key", ["status_code", "error_code"])
+async def test_codes_are_plain_diagnostic_numbers(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, key: str
+) -> None:
+    """A code shows as the raw number, and a missing one is unavailable, never 0."""
+    await setup_entry(hass)
+    state = state_of(hass, key)
+    assert state.state == "0"
+    for attribute in ("device_class", "state_class", "unit_of_measurement", "options"):
+        assert attribute not in state.attributes
+    entry = er.async_get(hass).async_get(state.entity_id)
+    assert entry is not None
+    assert entry.entity_category is EntityCategory.DIAGNOSTIC
+
+    fake_inverter.replies[key] = ack_frame(key, b"\xc8")
+    await poll(hass, freezer)
+    assert state_of(hass, key).state == "200"
+    for reply in (nak_frame(key), ack_frame(key, b"")):
+        fake_inverter.replies[key] = reply
+        await poll(hass, freezer)
+        assert state_of(hass, key).state == "unavailable"
+        assert state_of(hass, "ac_power").state == "1003"

@@ -4,6 +4,7 @@ from typing import Any, override
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription, SensorStateClass
 from homeassistant.const import (
+    EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfEnergy,
@@ -15,7 +16,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_MODEL, DOMAIN
+from .const import CODE_KEYS, CONF_MODEL, DOMAIN
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 
 PARALLEL_UPDATES = 0
@@ -65,6 +66,8 @@ DESCRIPTIONS = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         suggested_display_precision=2,
     ),
+    # Nobody knows what the numbers mean, so they show raw.
+    *(SensorEntityDescription(key=key, translation_key=key, entity_category=EntityCategory.DIAGNOSTIC) for key in CODE_KEYS),
 )
 
 

@@ -24,7 +24,9 @@
       "ac_power": {"name": "AC power"},
       "ac_voltage": {"name": "AC voltage"},
       "ac_current": {"name": "AC current"},
-      "ac_frequency": {"name": "AC frequency"}
+      "ac_frequency": {"name": "AC frequency"},
+      "status_code": {"name": "Status code"},
+      "error_code": {"name": "Error code"}
     }
   }
 }

@@ -17,10 +17,10 @@ from .client import DeltaClient
 from .const import (
     CONF_MODEL,
     LIVE_KEYS,
+    MODEL_KEYS,
     NAK_BACKOFF_COUNT,
     NIGHT_POLL_SECONDS,
     POLL_INTERVAL_SECONDS,
-    POLL_KEYS,
     RATED_WATTS,
     SLOW_POLL_SECONDS,
 )
@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class InverterData:
-    """One poll's readings; field names equal POLL_KEYS."""
+    """One poll's readings; field names equal the keys in MODEL_KEYS."""
 
     lifetime_energy: int | None
     today_energy: int | None
@@ -40,6 +40,8 @@ class InverterData:
     ac_voltage: int | None
     ac_current: float | None
     ac_frequency: float | None
+    status_code: int | None
+    error_code: int | None
 
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
@@ -59,6 +61,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             update_interval=timedelta(seconds=POLL_INTERVAL_SECONDS),
         )
         self.client = client
+        self._keys = MODEL_KEYS[entry.data[CONF_MODEL]]
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
@@ -79,7 +82,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def _async_update_data(self) -> InverterData:
         try:
-            values = await self.client.async_read(POLL_KEYS)
+            values = await self.client.async_read(self._keys)
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
             raise UpdateFailedUnreachable(str(err) or "the inverter did not answer in time") from err

@@ -22,7 +22,7 @@ class ProtocolError(Exception):
 
 
 class ValueNotAvailable(Exception):
-    """The inverter answered NAK: the value is not available now (night, asleep)."""
+    """The inverter answered NAK, or an ACK with no data: the value is not available now."""
 
 
 def _crc16(data: bytes, init: int) -> int:
@@ -129,6 +129,8 @@ def _parse_modbus(request: bytes, frame: bytes) -> bytes:
 
 
 def _uint(data: bytes) -> int:
+    if not data:
+        raise ValueNotAvailable("reply carried no data")  # int.from_bytes(b"") would read as 0
     return int.from_bytes(data, "big")
 
 
@@ -176,4 +178,6 @@ READS: tuple[Read, ...] = (
     Read("pv3_voltage", _serial_request(0x2C, 0x01), _uint),
     Read("pv3_current", _serial_request(0x2C, 0x02), _tenths),
     Read("pv_power", _modbus_request(0xB3B0), _uint),  # W
+    Read("status_code", _serial_request(0x01, 0x14), _uint),  # raw, meaning unknown
+    Read("error_code", _serial_request(0x0E, 0x28), _uint),  # raw, meaning unknown
 )

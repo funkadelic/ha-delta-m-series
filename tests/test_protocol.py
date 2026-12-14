@@ -12,7 +12,16 @@ from custom_components.delta_m_series.protocol import (
     parse_reply,
 )
 
-from .captured import CAPTURED_REQUESTS, M4_DAY_REPLIES, M4_NIGHT_REPLIES, SERIAL_FRAGMENTS, SERIAL_REPLY, ack_frame, nak_frame
+from .captured import (
+    CAPTURED_REQUESTS,
+    CODE_REPLIES,
+    M4_DAY_REPLIES,
+    M4_NIGHT_REPLIES,
+    SERIAL_FRAGMENTS,
+    SERIAL_REPLY,
+    ack_frame,
+    nak_frame,
+)
 
 BY_KEY = {r.key: r for r in READS}
 
@@ -26,6 +35,8 @@ M8_REPLIES = [
     ("pv1_voltage", "02 06 01 04 1c 01 01 a2 40 68 03", 418),
     ("firmware_system", "02 06 01 05 78 05 03 02 03 81 18 03", "3.2.3"),
     ("pv_power", "01 65 b3 b0 00 01 02 05 62 7b 09", 1_378),
+    ("status_code", CODE_REPLIES["status_code"], 0),
+    ("error_code", CODE_REPLIES["error_code"], 0),
 ]
 
 
@@ -80,6 +91,13 @@ def test_assembler_rejects_garbage_start_byte():
     asm, junk = FrameAssembler(), h("ff 00")
     with pytest.raises(ProtocolError):
         asm.feed(junk)
+
+
+@pytest.mark.parametrize("key", ["status_code", "ac_current", "ac_frequency"])
+def test_empty_reply_is_not_a_zero(key):
+    read = BY_KEY[key]
+    with pytest.raises(ValueNotAvailable):
+        read.decode(parse_reply(read.request, h(ack_frame(key, b""))))
 
 
 def test_modbus_exception_reply_is_an_error():
