@@ -1,6 +1,7 @@
 """One damaged, late or foreign notification must never become a reading, and a failed read costs the link."""
 
 import asyncio
+import gc
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -168,3 +169,16 @@ async def test_drop_during_the_serial_read_fails_at_once(fake_inverter: FakeInve
     fake_inverter.drop_on = "serial_number"
     with pytest.raises(BleakError):
         await finish(asyncio.ensure_future(link.async_read(POLL_KEYS)))
+
+
+async def test_drop_during_a_write_leaves_no_unretrieved_error(fake_inverter: FakeInverter, link: DeltaClient) -> None:
+    """A write that raises as the link drops must not leave a failed future for asyncio to report."""
+    await link.async_read(POLL_KEYS)
+    reported: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, context: reported.append(context["message"]))
+    fake_inverter.drop_on, fake_inverter.drop_raises = "ac_power", True
+    with pytest.raises(BleakError):
+        await link.async_read(POLL_KEYS)
+    gc.collect()
+    await spin()
+    assert reported == []

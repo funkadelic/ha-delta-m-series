@@ -156,6 +156,8 @@ class DeltaClient:
                 await client.write_gatt_char(WRITE_UUID, read.request, response=False)
                 frame = await self._pending
         finally:
+            if self._pending.done() and not self._pending.cancelled():
+                self._pending.exception()  # mark a drop's error as seen when the write raised first
             self._pending = None
         try:
             return read.decode(parse_reply(read.request, frame))

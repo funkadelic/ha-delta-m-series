@@ -38,6 +38,8 @@ class FakeBleakClient:
             raise self._inverter.errors[key]
         if key == self._inverter.drop_on:
             self._inverter.drop()
+            if self._inverter.drop_raises:
+                raise BleakError("disconnected while writing")
             return
         if (reply := self._inverter.replies[key]) is not None:
             raw = bytes.fromhex(reply)
@@ -71,6 +73,7 @@ class FakeInverter:
         self.errors: dict[str, Exception] = {}
         self.connect_error: Exception | None = None
         self.drop_on: str | None = None  # drop the link as this read is written
+        self.drop_raises = False  # the write that drops the link also raises
         self.fragment_size = 20
         self.fault: Callable[[str, list[bytes]], list[bytes]] = lambda _key, fragments: fragments  # damage one reply
         self.held: list[tuple[FakeBleakClient, bytes]] | None = None  # when a list, notifications wait here
