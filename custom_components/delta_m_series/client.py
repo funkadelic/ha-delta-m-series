@@ -45,6 +45,7 @@ class DeltaClient:
         self._pending: asyncio.Future[bytes] | None = None
         self._requested: BleakClientWithServiceCache | None = None  # the link the latest request went out on
         self._cancel_idle: CALLBACK_TYPE | None = None
+        self._reading: asyncio.Task[Any] | None = None  # the task holding the lock in async_read
         self.adverts = AdvertWatch()
 
     @property
@@ -57,19 +58,24 @@ class DeltaClient:
         reads = [BY_KEY[key] for key in keys]
         async with self._lock:
             self._stop_idle_timer()
+            self._reading = asyncio.current_task()
             try:
                 client = await self._connected()
                 deadline = time.monotonic() + READ_BUDGET_SECONDS
                 return {read.key: await self._request(client, read, deadline) for read in reads}
             except BleakError, TimeoutError, ProtocolError, asyncio.CancelledError:
+                self._reading = None  # a second stop must not cut the disconnect short
                 await self._drop()
                 raise
             finally:
+                self._reading = None
                 if self._client is not None:
                     self._cancel_idle = async_call_later(self._hass, CLIENT_IDLE_DISCONNECT_SECONDS, self._idle_expired)
 
     async def async_stop(self) -> None:
-        """Disconnect so the inverter's single slot is free."""
+        """End a running read, whoever started it, and disconnect so the inverter's single slot is free."""
+        if self._reading not in (None, asyncio.current_task()):
+            self._reading.cancel()
         async with self._lock:
             await self._drop()
 

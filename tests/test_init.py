@@ -1,22 +1,26 @@
 """Setup, polling and teardown of an M4 entry against a fake inverter."""
 
+import asyncio
 import logging
 from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from bleak.exc import BleakError
 from bleak_retry_connector import BleakOutOfConnectionSlotsError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import DOMAIN
 
 from .captured import SERIAL, ack_frame
-from .conftest import ADDRESS, KEY, MODEL, FakeInverter, poll, setup_entry, state_of
+from .conftest import ADDRESS, KEY, MODEL, FakeInverter, inject_advert, poll, setup_entry, state_of
+from .test_advert_recovery import fail_poll
 
 DAY_STATES = [
     ("lifetime_energy", "26299280", "Wh"),
@@ -114,3 +118,45 @@ async def test_teardown_disconnects_the_inverter(hass: HomeAssistant, fake_inver
         hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
     await hass.async_block_till_done()
     assert not fake_inverter.clients[0].is_connected
+
+
+async def test_unload_ends_a_retry_the_advert_timer_started(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A retry started by HA's debouncer is not an entry task, so unload must end its connect itself."""
+    entry = await setup_entry(hass)
+    await fail_poll(hass, fake_inverter, freezer)
+    fake_inverter.connect_error = BleakError("busy")
+    inject_advert(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    inject_advert(hass)  # inside the cooldown, so the debouncer starts the next retry
+    for _ in range(20):
+        await asyncio.sleep(0)
+    fake_inverter.connect_error = None
+    gate = asyncio.Event()
+    cancelled = False
+
+    async def hang(*_args: object, **_kwargs: object) -> None:
+        nonlocal cancelled
+        try:
+            await gate.wait()
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+        raise BleakError("released")
+
+    with patch("custom_components.delta_m_series.client.establish_connection", hang):
+        freezer.tick(timedelta(seconds=11))
+        inject_advert(hass)
+        async_fire_time_changed(hass)
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert not entry._background_tasks  # the hanging connect belongs to the debouncer
+        unload = hass.async_create_task(hass.config_entries.async_unload(entry.entry_id))
+        for _ in range(20):
+            await asyncio.sleep(0)
+        done = unload.done()
+        gate.set()
+        await unload
+    assert done  # unload did not wait out HA's 10 s limit
+    assert cancelled
