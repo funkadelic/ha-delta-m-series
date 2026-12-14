@@ -45,7 +45,8 @@ class DeltaClient:
         self._pending: asyncio.Future[bytes] | None = None
         self._requested: BleakClientWithServiceCache | None = None  # the link the latest request went out on
         self._cancel_idle: CALLBACK_TYPE | None = None
-        self._reading: asyncio.Task[Any] | None = None  # the task holding the lock in async_read
+        self._reading: asyncio.Task[Any] | None = None  # the read a stop may cancel
+        self._stopped = False
         self.adverts = AdvertWatch()
 
     @property
@@ -57,14 +58,15 @@ class DeltaClient:
         """Read allowlisted keys in order; any failure drops the link before it propagates."""
         reads = [BY_KEY[key] for key in keys]
         async with self._lock:
+            if self._stopped:
+                raise BleakError("client stopped")
             self._stop_idle_timer()
             self._reading = asyncio.current_task()
             try:
                 client = await self._connected()
                 deadline = time.monotonic() + READ_BUDGET_SECONDS
                 return {read.key: await self._request(client, read, deadline) for read in reads}
-            except BleakError, TimeoutError, ProtocolError, asyncio.CancelledError:
-                self._reading = None  # a second stop must not cut the disconnect short
+            except Exception, asyncio.CancelledError:
                 await self._drop()
                 raise
             finally:
@@ -73,7 +75,8 @@ class DeltaClient:
                     self._cancel_idle = async_call_later(self._hass, CLIENT_IDLE_DISCONNECT_SECONDS, self._idle_expired)
 
     async def async_stop(self) -> None:
-        """End a running read, whoever started it, and disconnect so the inverter's single slot is free."""
+        """End a running read, whoever started it, and disconnect for good so the inverter's single slot is free."""
+        self._stopped = True
         if self._reading not in (None, asyncio.current_task()):
             self._reading.cancel()
         async with self._lock:
@@ -133,8 +136,7 @@ class DeltaClient:
                     raise ProtocolError(f"serial {serial} does not match advertised suffix {self._suffix}")
             except BaseException:
                 # Never leave a link whose serial was not verified for a later read to reuse.
-                with contextlib.suppress(BleakError, TimeoutError):
-                    await client.disconnect()
+                await self._disconnect(client)
                 raise
         _LOGGER.debug(
             "Connected to %s in %.2f s, serial read in %.0f ms",
@@ -187,5 +189,9 @@ class DeltaClient:
         self._stop_idle_timer()
         client, self._client = self._client, None
         if client is not None:
-            with contextlib.suppress(BleakError, TimeoutError):
-                await client.disconnect()
+            await self._disconnect(client)
+
+    async def _disconnect(self, client: BleakClientWithServiceCache) -> None:
+        self._reading = None  # from here a stop waits; cancelling would leave the link open
+        with contextlib.suppress(BleakError, TimeoutError):
+            await client.disconnect()

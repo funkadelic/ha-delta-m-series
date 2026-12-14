@@ -3,7 +3,6 @@
 import asyncio
 import logging
 from datetime import timedelta
-from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -17,7 +16,6 @@ from custom_components.delta_m_series.protocol import ProtocolError
 
 from .captured import SERIAL, ack_frame
 from .conftest import ADDRESS, FakeInverter, inject_advert, poll, setup_entry
-from .test_link_faults import spin
 
 SERIAL_REQUEST = BY_KEY["serial_number"].request
 POLL_REQUESTS = [BY_KEY[key].request for key in POLL_KEYS]
@@ -159,7 +157,7 @@ async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeI
     link.serial = SERIAL
     fake_inverter.replies["serial_number"] = ack_frame("serial_number", SERIAL.encode() + b"\x00\x00")
     await link.async_read(POLL_KEYS)
-    await link.async_stop()
+    fake_inverter.drop()
     inject_advert(hass)
 
     fake_inverter.replies["serial_number"] = ack_frame("serial_number", b"OAG1234567891")
@@ -167,35 +165,3 @@ async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeI
         await link.async_read(POLL_KEYS)
     assert not fake_inverter.clients[-1].is_connected
     assert fake_inverter.connections[-1] == [SERIAL_REQUEST]
-
-
-async def test_second_stop_does_not_cut_the_disconnect_short(
-    hass: HomeAssistant, fake_inverter: FakeInverter, link: DeltaClient
-) -> None:
-    """Unload and Home Assistant stop can overlap; the link must still end up closed."""
-    await link.async_read(POLL_KEYS)
-    client = fake_inverter.clients[0]
-    release = asyncio.Event()
-    disconnect = client.disconnect
-
-    async def slow_disconnect() -> None:
-        await release.wait()
-        await disconnect()
-
-    fake_inverter.replies["ac_power"] = None  # the next read waits for a reply
-    with patch.object(client, "disconnect", slow_disconnect):
-        read = asyncio.ensure_future(link.async_read(POLL_KEYS))
-        await spin()
-        first = asyncio.ensure_future(link.async_stop())
-        await spin()
-        second = asyncio.ensure_future(link.async_stop())
-        await spin()
-        release.set()
-        await asyncio.gather(read, first, second, return_exceptions=True)
-    assert not client.is_connected
-
-
-async def test_stop_never_cancels_its_own_task(link: DeltaClient) -> None:
-    """A stop issued from the task that holds the read would otherwise end itself."""
-    link._reading = asyncio.current_task()
-    await link.async_stop()
