@@ -41,6 +41,14 @@ def _custom_integrations(enable_custom_integrations: None) -> None:
 
 
 @pytest.fixture
+def freezer(request: pytest.FixtureRequest, freezer: FrozenDateTimeFactory) -> FrozenDateTimeFactory:
+    """Start at midday at HA's test home, so the sun is up, unless a freeze_time marker picks the time."""
+    if request.node.get_closest_marker("freeze_time") is None:
+        freezer.move_to("2026-12-11 20:00:00+00:00")
+    return freezer
+
+
+@pytest.fixture
 def fake_inverter(freezer: FrozenDateTimeFactory, enable_bluetooth: None) -> Generator[FakeInverter]:
     # Freeze first: bluetooth's expiry timers would otherwise fall due the moment time freezes.
     inverter = FakeInverter()
