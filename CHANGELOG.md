@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.1.0...v0.2.0) (2026-12-14)
+
+
+### What's new
+
+- You can now add an inverter without waiting for Home Assistant to prompt you. Go to Settings > Devices & services > Add integration, choose Delta M-Series and pick an inverter in Bluetooth range. Inverters you dismissed or ignored earlier are listed too.
+- M Professional has more time to connect at night. Once the sun is down and the inverter is asleep, Home Assistant checks it every 30 minutes instead of every 5. Today's energy can take up to about an hour after midnight to reset.
+
+### Added
+
+* list inverters in range under Add integration ([#10](https://github.com/funkadelic/ha-delta-m-series/issues/10)) ([0f284e7](https://github.com/funkadelic/ha-delta-m-series/commit/0f284e75655e0843e97ed71a546450109734089c))
+* poll every 30 minutes while the inverter sleeps at night ([#8](https://github.com/funkadelic/ha-delta-m-series/issues/8)) ([4403c92](https://github.com/funkadelic/ha-delta-m-series/commit/4403c922c1aeccd469baa33b7e4e341201172548))
+
 ## 0.1.0 (2026-12-14)
 
 
