@@ -3,6 +3,14 @@
 ## 0.1.0 (2026-12-14)
 
 
+### What's new
+
+- See your Delta M-series solar inverter in Home Assistant over Bluetooth, with no cloud account or extra wiring. You get AC power, voltage, current and frequency, plus today's and lifetime energy. Lifetime energy works as a solar source in the Energy dashboard.
+- Home Assistant finds the inverter when it's in range of your Bluetooth adapter or an ESPHome Bluetooth proxy with active connections. Go to Settings > Devices & services and select Add on the discovered inverter. The M4-TL-US is tested. The M8-TL-US is discovered too, but hasn't been tested in Home Assistant yet.
+- Your energy totals show right away after a Home Assistant restart. If the connection drops, readings return once the inverter is back in range.
+- The integration only reads from the inverter and never changes its settings. The inverter accepts one Bluetooth connection at a time, so M Professional won't list it during the day while Home Assistant is connected.
+
+
 ### Added
 
 * add brand icon ([#5](https://github.com/funkadelic/ha-delta-m-series/issues/5)) ([62145c3](https://github.com/funkadelic/ha-delta-m-series/commit/62145c390c20c1b136ce44bb540ddbd21f376ad8))
