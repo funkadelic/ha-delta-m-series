@@ -102,7 +102,7 @@ async def test_absurd_first_reading_after_a_restart_is_not_kept(
     assert state_of(hass, "lifetime_energy").state == "26299290"
 
 
-@pytest.mark.parametrize("bad", [0, -5, None, True, 12.5, "26299280"])
+@pytest.mark.parametrize("bad", [-5, None, True, 12.5, "26299280"])
 async def test_invalid_stored_energy_is_ignored(hass: HomeAssistant, fake_inverter: FakeInverter, bad: object) -> None:
     """A damaged stored value must not become a number or break setup."""
     entry = await setup_entry(hass)
@@ -112,6 +112,25 @@ async def test_invalid_stored_energy_is_ignored(hass: HomeAssistant, fake_invert
     assert entry.state is ConfigEntryState.LOADED
     for key in ENERGY_KEYS:
         assert state_of(hass, key).state == "unavailable"
+
+
+async def test_stored_zero_today_shows_until_production_starts(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """A restart between midnight and dawn must keep today's real 0 Wh; a lifetime of 0 is never real."""
+    entry = await setup_entry(hass)
+    fake_inverter.connect_error = BleakNotFoundError("asleep")
+    await restart(hass, entry, {"lifetime_energy": 0, "today_energy": 0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "today_energy").state == "0"
+    assert state_of(hass, "lifetime_energy").state == "unavailable"
+
+
+async def test_stored_zero_today_seeds_the_guard(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """With the stored 0 as its start, a missing first reading leaves 0 showing."""
+    entry = await setup_entry(hass)
+    fake_inverter.replies["today_energy"] = nak_frame("today_energy")
+    await restart(hass, entry, {"lifetime_energy": 26299280, "today_energy": 0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state_of(hass, "today_energy").state == "0"
 
 
 async def test_nothing_stored_shows_no_number(

@@ -101,7 +101,8 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
         if self.entity_description.device_class is not SensorDeviceClass.ENERGY or self.coordinator.data_or_none is not None:
             return
         last = await self.async_get_last_sensor_data()
-        if last is not None and type(last.native_value) is int and last.native_value > 0:
+        lowest = 1 if self.entity_description.key == "lifetime_energy" else 0  # today's energy is 0 until dawn
+        if last is not None and type(last.native_value) is int and last.native_value >= lowest:
             self._restored = last.native_value
             self.coordinator.seed(self.entity_description.key, last.native_value)
 
