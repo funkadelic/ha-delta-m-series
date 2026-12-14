@@ -97,8 +97,8 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
     @override
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        # Once a read has landed, an older stored value must not replace it.
-        if self.entity_description.device_class is not SensorDeviceClass.ENERGY or self.coordinator.data_or_none is not None:
+        # Once this reading has landed, an older stored value must not replace it.
+        if self.entity_description.device_class is not SensorDeviceClass.ENERGY or self.native_value is not None:
             return
         last = await self.async_get_last_sensor_data()
         lowest = 1 if self.entity_description.key == "lifetime_energy" else 0  # today's energy is 0 until dawn

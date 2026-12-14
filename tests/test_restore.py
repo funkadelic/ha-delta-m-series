@@ -176,6 +176,19 @@ async def test_stored_value_never_replaces_a_fresh_read(
     assert state_of(hass, "today_energy").state == "1299"
 
 
+async def test_stored_lifetime_counts_when_the_first_read_has_none(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A re-added inverter that skips lifetime energy once must still be checked against the stored value."""
+    entry = await setup_entry(hass)
+    hass.config_entries.async_update_entry(entry, unique_id=entry.data["key"])
+    fake_inverter.replies["lifetime_energy"] = nak_frame("lifetime_energy")
+    await restart(hass, entry, STORED)
+    fake_inverter.replies["lifetime_energy"] = lifetime(5)
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26299280"
+
+
 async def test_unload_during_the_first_read_releases_the_link(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
     """An unload while the first read waits must end it and free the inverter's single slot."""
     entry = await setup_entry(hass)
