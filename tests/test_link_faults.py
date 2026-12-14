@@ -175,10 +175,15 @@ async def test_drop_during_a_write_leaves_no_unretrieved_error(fake_inverter: Fa
     """A write that raises as the link drops must not leave a failed future for asyncio to report."""
     await link.async_read(POLL_KEYS)
     reported: list[str] = []
-    asyncio.get_running_loop().set_exception_handler(lambda _loop, context: reported.append(context["message"]))
-    fake_inverter.drop_on, fake_inverter.drop_raises = "ac_power", True
-    with pytest.raises(BleakError):
-        await link.async_read(POLL_KEYS)
-    gc.collect()
-    await spin()
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: reported.append(context["message"]))
+    try:
+        fake_inverter.drop_on, fake_inverter.drop_raises = "ac_power", True
+        with pytest.raises(BleakError):
+            await link.async_read(POLL_KEYS)
+        gc.collect()
+        await spin()
+    finally:
+        loop.set_exception_handler(previous)
     assert reported == []
