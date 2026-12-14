@@ -11,6 +11,9 @@
       "local_name": "M8-TL-US*"
     }
   ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@funkadelic"
   ],

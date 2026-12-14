@@ -2,11 +2,13 @@
 
 from datetime import timedelta
 
+import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.delta_m_series import client
 from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
@@ -132,3 +134,18 @@ async def test_interval_night_releases_link(
     await poll(hass, freezer)
     assert len(fake_inverter.clients) == 2
     assert fake_inverter.connections[1].count(SERIAL_REQUEST) == 1
+
+
+async def test_timeout_is_logged_with_a_reason(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A poll that times out must log a reason."""
+    monkeypatch.setattr(client, "REQUEST_TIMEOUT_SECONDS", 0.05)
+    await setup_entry(hass)
+    fake_inverter.replies["ac_power"] = None
+    await poll(hass, freezer, silent=True)
+    assert "M4-TL-US 7890 is unavailable: the inverter did not answer in time" in caplog.text

@@ -6,7 +6,9 @@ The integration only reads. It never sends a write command to the inverter. Ther
 
 ## Status
 
-Pre-release. It is not installable yet.
+Early release. Add this repository to HACS as a custom repository to install it. It needs Home Assistant 2026.12 or newer.
+
+The M4-TL-US is tested. The M8-TL-US is discovered too, but hasn't been tested in Home Assistant yet.
 
 ## Development
 

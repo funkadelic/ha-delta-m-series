@@ -2,7 +2,7 @@
 
 from typing import Any, override
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription, SensorStateClass
 from homeassistant.const import (
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
@@ -75,10 +75,11 @@ async def async_setup_entry(
     async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS)
 
 
-class DeltaSensor(CoordinatorEntity[DeltaCoordinator], SensorEntity):
+class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
     """A reading from the coordinator's latest poll."""
 
     _attr_has_entity_name = True
+    _restored: int | None = None
 
     def __init__(self, coordinator: DeltaCoordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator)
@@ -93,11 +94,25 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], SensorEntity):
             serial_number=serial,
         )
 
+    @override
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Once this reading has landed, an older stored value must not replace it.
+        if self.entity_description.device_class is not SensorDeviceClass.ENERGY or self.native_value is not None:
+            return
+        last = await self.async_get_last_sensor_data()
+        lowest = 1 if self.entity_description.key == "lifetime_energy" else 0  # today's energy is 0 until dawn
+        if last is not None and type(last.native_value) is int and last.native_value >= lowest:
+            self._restored = last.native_value
+            self.coordinator.seed(self.entity_description.key, last.native_value)
+
     @property
     @override
     def native_value(self) -> Any:
+        if (data := self.coordinator.data_or_none) is None:
+            return self._restored
         # Description keys are InverterData field names.
-        return getattr(self.coordinator.data, self.entity_description.key)
+        return getattr(data, self.entity_description.key)
 
     @property
     @override

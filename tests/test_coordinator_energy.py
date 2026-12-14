@@ -62,6 +62,26 @@ async def test_lifetime_lower_value_rejected(
     assert len(warnings_of(caplog)) == 2
 
 
+async def test_lifetime_jump_rejected_until_time_allows_it(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A step the inverter could not have produced yet must stay out of the Energy dashboard until time allows it."""
+    caplog.set_level(logging.WARNING, logger="custom_components.delta_m_series")
+    await setup_entry(hass)
+    fake_inverter.replies["lifetime_energy"] = lifetime(26299680)
+    for _ in range(6):
+        await poll(hass, freezer)
+        assert state_of(hass, "lifetime_energy").state == "26299280"
+    warnings = warnings_of(caplog)
+    assert len(warnings) == 1
+    assert "26299680" in warnings[0]
+    await poll(hass, freezer)
+    assert state_of(hass, "lifetime_energy").state == "26299680"
+
+
 async def test_lifetime_equal_value_accepted(
     hass: HomeAssistant,
     fake_inverter: FakeInverter,
@@ -87,14 +107,16 @@ async def test_lifetime_nak_keeps_last_good(
     assert state.state == "26299280"
 
 
-async def test_today_passes_through_midnight_reset(
+async def test_today_follows_the_midnight_reset_one_poll_late(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Today's energy must follow the inverter down to 0 at midnight, and keep it through a NAK."""
+    """A lone low reading must not show, but the reset to 0 must follow once a second reading confirms it."""
     fake_inverter.replies["today_energy"] = today(6927)
     await setup_entry(hass)
     assert state_of(hass, "today_energy").state == "6927"
     fake_inverter.replies["today_energy"] = today(0)
+    await poll(hass, freezer)
+    assert state_of(hass, "today_energy").state == "6927"
     await poll(hass, freezer)
     assert state_of(hass, "today_energy").state == "0"
     fake_inverter.replies["today_energy"] = nak_frame("today_energy")

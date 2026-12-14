@@ -9,9 +9,19 @@ from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsE
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
+from homeassistant.util import dt as dt_util
 
 from .client import DeltaClient
-from .const import NAK_BACKOFF_COUNT, POLL_INTERVAL_SECONDS, POLL_KEYS, SLOW_POLL_SECONDS
+from .const import (
+    CONF_MODEL,
+    LIVE_KEYS,
+    NAK_BACKOFF_COUNT,
+    POLL_INTERVAL_SECONDS,
+    POLL_KEYS,
+    RATED_WATTS,
+    SLOW_POLL_SECONDS,
+)
+from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,16 +57,22 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         )
         self.client = client
         self._nak_streak = 0
-        self._last_lifetime: int | None = None
-        self._last_today: int | None = None
-        self._rejecting = False
+        self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
+        self._today = TodayGuard()
+
+    def seed(self, key: str, value: int) -> None:
+        """Continue an energy guard from the value stored before a restart."""
+        if key == "lifetime_energy":
+            self._lifetime.seed(value)
+        else:
+            self._today.seed(value)
 
     async def _async_update_data(self) -> InverterData:
         try:
             values = await self.client.async_read(POLL_KEYS)
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
-            raise UpdateFailedUnreachable(str(err)) from err
+            raise UpdateFailedUnreachable(str(err) or "the inverter did not answer in time") from err
         except (BleakError, ProtocolError) as err:
             raise UpdateFailed(str(err)) from err
         # Only the inverter's own AC-power NAK means night, never 0 W.
@@ -65,21 +81,10 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
             _LOGGER.debug("Polling every %s s", seconds)
-        values["lifetime_energy"] = self._guard_lifetime(values["lifetime_energy"])
-        if values["today_energy"] is None:
-            values["today_energy"] = self._last_today
-        self._last_today = values["today_energy"]
+        last = self.data_or_none
+        # Not night yet: a stray NAK must not blank the live readings.
+        if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
+            values.update((key, getattr(last, key)) for key in LIVE_KEYS)
+        values["lifetime_energy"] = self._lifetime.check(values["lifetime_energy"], dt_util.utcnow())
+        values["today_energy"] = self._today.check(values["today_energy"])
         return InverterData(**values)
-
-    def _guard_lifetime(self, value: int | None) -> int | None:
-        """Publish only a lifetime reading that is positive and not below the last good one."""
-        last = self._last_lifetime
-        # HA reads a total_increasing drop as a meter reset; one bad read would add the whole counter as new energy.
-        if value is not None and value > 0 and (last is None or value >= last):
-            self._last_lifetime = value
-            self._rejecting = False
-            return value
-        if value is not None and not self._rejecting:
-            _LOGGER.warning("Ignoring lifetime energy reading %s Wh, below the last good %s Wh", value, last)
-            self._rejecting = True
-        return last

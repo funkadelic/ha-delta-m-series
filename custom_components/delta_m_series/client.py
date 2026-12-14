@@ -6,6 +6,7 @@ import logging
 import time
 from collections.abc import Sequence
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -15,6 +16,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 
+from .adverts import AdvertWatch
 from .const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
     CONNECT_ATTEMPTS,
@@ -41,26 +43,42 @@ class DeltaClient:
         self._client: BleakClientWithServiceCache | None = None
         self._assembler = FrameAssembler()
         self._pending: asyncio.Future[bytes] | None = None
+        self._requested: BleakClientWithServiceCache | None = None  # the link the latest request went out on
         self._cancel_idle: CALLBACK_TYPE | None = None
+        self._reading: asyncio.Task[Any] | None = None  # the read a stop may cancel
+        self._stopped = False
+        self.adverts = AdvertWatch()
+
+    @property
+    def link_down(self) -> bool:
+        """Nothing is connected and no read is trying to connect."""
+        return self._client is None and not self._lock.locked()
 
     async def async_read(self, keys: Sequence[str]) -> dict[str, Any]:
         """Read allowlisted keys in order; any failure drops the link before it propagates."""
         reads = [BY_KEY[key] for key in keys]
         async with self._lock:
+            if self._stopped:
+                raise BleakError("client stopped")
             self._stop_idle_timer()
+            self._reading = asyncio.current_task()
             try:
                 client = await self._connected()
                 deadline = time.monotonic() + READ_BUDGET_SECONDS
                 return {read.key: await self._request(client, read, deadline) for read in reads}
-            except BleakError, TimeoutError, ProtocolError, asyncio.CancelledError:
+            except Exception, asyncio.CancelledError:
                 await self._drop()
                 raise
             finally:
+                self._reading = None
                 if self._client is not None:
                     self._cancel_idle = async_call_later(self._hass, CLIENT_IDLE_DISCONNECT_SECONDS, self._idle_expired)
 
     async def async_stop(self) -> None:
-        """Disconnect so the inverter's single slot is free."""
+        """End a running read, whoever started it, and disconnect for good so the inverter's single slot is free."""
+        self._stopped = True
+        if self._reading not in (None, asyncio.current_task()):
+            self._reading.cancel()
         async with self._lock:
             await self._drop()
 
@@ -82,13 +100,16 @@ class DeltaClient:
     async def _connected(self) -> BleakClientWithServiceCache:
         if self._client is not None and self._client.is_connected:
             return self._client
-        device = bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True)
+        device = None
+        if await self.adverts.current():
+            device = bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True)
         if device is None:
             raise BleakNotFoundError(
                 bluetooth.async_address_reachability_diagnostics(
                     self._hass, self._address, bluetooth.BluetoothReachabilityIntent.CONNECTION
                 )
             )
+        _LOGGER.debug("Connecting to %s", self._address)
         async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
             started = time.monotonic()
             client = await establish_connection(
@@ -105,7 +126,7 @@ class DeltaClient:
             connected = time.monotonic()
             try:
                 # The inverter drops a link whose first request is not the serial read.
-                await client.start_notify(NOTIFY_UUID, self._on_notify)
+                await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))
                 serial = await self._request(client, BY_KEY["serial_number"])
                 if not serial:
                     raise ProtocolError("inverter sent no serial number")
@@ -115,8 +136,7 @@ class DeltaClient:
                     raise ProtocolError(f"serial {serial} does not match advertised suffix {self._suffix}")
             except BaseException:
                 # Never leave a link whose serial was not verified for a later read to reuse.
-                with contextlib.suppress(BleakError, TimeoutError):
-                    await client.disconnect()
+                await self._disconnect(client)
                 raise
         _LOGGER.debug(
             "Connected to %s in %.2f s, serial read in %.0f ms",
@@ -130,6 +150,7 @@ class DeltaClient:
 
     async def _request(self, client: BleakClientWithServiceCache, read: Read, deadline: float = float("inf")) -> Any:
         self._assembler.reset()
+        self._requested = client
         self._pending = asyncio.get_running_loop().create_future()
         try:
             # One budget for the whole poll, still capped per request.
@@ -137,32 +158,40 @@ class DeltaClient:
                 await client.write_gatt_char(WRITE_UUID, read.request, response=False)
                 frame = await self._pending
         finally:
+            if self._pending.done() and not self._pending.cancelled():
+                self._pending.exception()  # mark a drop's error as seen when the write raised first
             self._pending = None
         try:
             return read.decode(parse_reply(read.request, frame))
         except ValueNotAvailable:
             return None
 
-    def _on_notify(self, _char: BleakGATTCharacteristic, data: bytearray) -> None:
+    def _on_notify(self, client: BleakClientWithServiceCache, _char: BleakGATTCharacteristic, data: bytearray) -> None:
         pending = self._pending
+        if client is not self._requested or pending is None or pending.done():
+            return  # nothing waits on this link: a stray notification, or a late one from a replaced link
         try:
             frame = self._assembler.feed(bytes(data))
         except ProtocolError as err:
-            if pending is not None and not pending.done():
-                pending.set_exception(err)
+            pending.set_exception(err)
             return
-        if frame is not None and pending is not None and not pending.done():
+        if frame is not None:
             pending.set_result(frame)
 
     def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
+        self.adverts.forget()
         if client is self._client:
             self._client = None
-            if self._pending is not None and not self._pending.done():
-                self._pending.set_exception(BleakError("inverter disconnected"))
+        if client is self._requested and self._pending is not None and not self._pending.done():
+            self._pending.set_exception(BleakError("inverter disconnected"))
 
     async def _drop(self) -> None:
         self._stop_idle_timer()
         client, self._client = self._client, None
         if client is not None:
-            with contextlib.suppress(BleakError, TimeoutError):
-                await client.disconnect()
+            await self._disconnect(client)
+
+    async def _disconnect(self, client: BleakClientWithServiceCache) -> None:
+        self._reading = None  # from here a stop waits; cancelling would leave the link open
+        with contextlib.suppress(BleakError, TimeoutError):
+            await client.disconnect()

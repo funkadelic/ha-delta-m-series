@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
 from datetime import timedelta
 
 import pytest
@@ -20,15 +19,6 @@ from .conftest import ADDRESS, FakeInverter, inject_advert, poll, setup_entry
 
 SERIAL_REQUEST = BY_KEY["serial_number"].request
 POLL_REQUESTS = [BY_KEY[key].request for key in POLL_KEYS]
-
-
-@pytest.fixture
-async def link(hass: HomeAssistant, fake_inverter: FakeInverter) -> AsyncGenerator[DeltaClient]:
-    """A client with no coordinator, stopped at teardown so no idle timer lingers."""
-    inject_advert(hass)
-    delta = DeltaClient(hass, ADDRESS, "", "")
-    yield delta
-    await delta.async_stop()
 
 
 async def go_idle(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
@@ -116,6 +106,7 @@ async def test_serial_first_on_every_connection(
     monkeypatch.setattr(client_module, "REQUEST_TIMEOUT_SECONDS", 0.05)
     await link.async_read(POLL_KEYS)
     fake_inverter.drop()
+    inject_advert(hass)
     await link.async_read(POLL_KEYS)
 
     good, fake_inverter.replies["ac_current"] = fake_inverter.replies["ac_current"], None
@@ -146,11 +137,14 @@ async def test_serial_first_then_poll_keys_in_order(fake_inverter: FakeInverter,
     assert fake_inverter.connections[0] == [SERIAL_REQUEST, *POLL_REQUESTS, *POLL_REQUESTS]
 
 
-async def test_serial_first_old_client_callback_ignored(fake_inverter: FakeInverter, link: DeltaClient) -> None:
+async def test_serial_first_old_client_callback_ignored(
+    hass: HomeAssistant, fake_inverter: FakeInverter, link: DeltaClient
+) -> None:
     """A late disconnect from a replaced client must not orphan the live link."""
     await link.async_read(POLL_KEYS)
     old = fake_inverter.clients[0]
     fake_inverter.drop()
+    inject_advert(hass)
     await link.async_read(POLL_KEYS)
     assert old._disconnected is not None
     old._disconnected(old)
@@ -158,16 +152,16 @@ async def test_serial_first_old_client_callback_ignored(fake_inverter: FakeInver
     assert len(fake_inverter.clients) == 2
 
 
-async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeInverter, link: DeltaClient) -> None:
     """Padding must not reject the right inverter; one changed character must reject the wrong one."""
-    inject_advert(hass)
-    pinned = DeltaClient(hass, ADDRESS, SERIAL, "")
+    link.serial = SERIAL
     fake_inverter.replies["serial_number"] = ack_frame("serial_number", SERIAL.encode() + b"\x00\x00")
-    await pinned.async_read(POLL_KEYS)
-    await pinned.async_stop()
+    await link.async_read(POLL_KEYS)
+    fake_inverter.drop()
+    inject_advert(hass)
 
     fake_inverter.replies["serial_number"] = ack_frame("serial_number", b"OAG1234567891")
     with pytest.raises(ProtocolError, match="expected serial"):
-        await pinned.async_read(POLL_KEYS)
+        await link.async_read(POLL_KEYS)
     assert not fake_inverter.clients[-1].is_connected
     assert fake_inverter.connections[-1] == [SERIAL_REQUEST]
