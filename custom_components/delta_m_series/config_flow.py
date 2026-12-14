@@ -3,7 +3,8 @@
 import re
 from typing import Any, Final
 
-from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+import probatio
+from homeassistant.components.bluetooth import BluetoothServiceInfoBleak, async_discovered_service_info
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS
 
@@ -12,26 +13,57 @@ from .const import CONF_KEY, CONF_MODEL, DOMAIN
 _NAME: Final = re.compile(r"(M[48]-TL-US)\s+SN:\s*([0-9]{4})\s*", re.ASCII)
 
 
+def _parse(info: BluetoothServiceInfoBleak) -> tuple[str, dict[str, str]] | None:
+    """The entry title and data for an M4 or M8 advert, or None for any other name."""
+    if (match := _NAME.fullmatch(info.name)) is None:
+        return None
+    model, suffix = match.groups()
+    # Model prefix plus suffix, so an M4 and an M8 with equal digits never collide.
+    return f"{model} {suffix}", {CONF_ADDRESS: info.address, CONF_KEY: f"{model[:2]}-{suffix}", CONF_MODEL: model}
+
+
 class DeltaConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Confirm a discovered inverter from its advertisement alone; the flow never connects."""
+    """Add an inverter from its advertisement alone; the flow never connects."""
 
     VERSION = 1
 
     _title: str
     _data: dict[str, str]
 
+    def __init__(self) -> None:
+        self._found: dict[str, tuple[str, dict[str, str]]] = {}
+
+    async def _async_claim(self, title: str, data: dict[str, str], *, raise_on_progress: bool = True) -> None:
+        """Take the inverter for this flow, or abort if it is already set up."""
+        key = data[CONF_KEY]
+        existing = next((e for e in self._async_current_entries() if e.data.get(CONF_KEY) == key), None)
+        await self.async_set_unique_id(existing.unique_id if existing else key, raise_on_progress=raise_on_progress)
+        self._abort_if_unique_id_configured(updates={CONF_ADDRESS: data[CONF_ADDRESS]})
+        self._title, self._data = title, data
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """List inverters in range that are not set up, including ignored and dismissed ones."""
+        if user_input is not None:
+            # An open discovery prompt for the same inverter must not block this choice.
+            await self._async_claim(*self._found[user_input[CONF_KEY]], raise_on_progress=False)
+            return self.async_create_entry(title=self._title, data=self._data)
+        configured = {entry.data.get(CONF_KEY) for entry in self._async_current_entries(include_ignore=False)}
+        # Oldest first, so an inverter heard at two addresses keeps the newer one.
+        for info in sorted(async_discovered_service_info(self.hass, connectable=True), key=lambda info: info.time):
+            if (parsed := _parse(info)) is not None and parsed[1][CONF_KEY] not in configured:
+                self._found[parsed[1][CONF_KEY]] = parsed
+        if not self._found:
+            return self.async_abort(reason="no_devices_found")
+        titles = {key: title for key, (title, _data) in self._found.items()}
+        return self.async_show_form(
+            step_id="user", data_schema=probatio.Schema({probatio.Required(CONF_KEY): probatio.In(titles)})
+        )
+
     async def async_step_bluetooth(self, discovery_info: BluetoothServiceInfoBleak) -> ConfigFlowResult:
         """Handle an advert whose name matches an M4 or M8."""
-        if (match := _NAME.fullmatch(discovery_info.name)) is None:
+        if (parsed := _parse(discovery_info)) is None:
             return self.async_abort(reason="not_supported")
-        model, suffix = match.groups()
-        # Model prefix plus suffix, so an M4 and an M8 with equal digits never collide.
-        key = f"{model[:2]}-{suffix}"
-        existing = next((e for e in self._async_current_entries() if e.data.get(CONF_KEY) == key), None)
-        await self.async_set_unique_id(existing.unique_id if existing else key)
-        self._abort_if_unique_id_configured(updates={CONF_ADDRESS: discovery_info.address})
-        self._title = f"{model} {suffix}"
-        self._data = {CONF_ADDRESS: discovery_info.address, CONF_KEY: key, CONF_MODEL: model}
+        await self._async_claim(*parsed)
         self.context["title_placeholders"] = {"name": self._title}
         return await self.async_step_bluetooth_confirm()
 

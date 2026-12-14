@@ -2,6 +2,10 @@
   "config": {
     "flow_title": "{name}",
     "step": {
+      "user": {
+        "description": "Choose the Delta inverter to add. Home Assistant only reads from it over Bluetooth and never changes its settings. By day Home Assistant keeps the connection open, so the M Professional app can connect only at night.",
+        "data": {"key": "Inverter"}
+      },
       "bluetooth_confirm": {
         "description": "Add the Delta inverter {name}? Home Assistant only reads from it over Bluetooth and never changes its settings. By day Home Assistant keeps the connection open, so the M Professional app can connect only at night."
       }
@@ -9,6 +13,7 @@
     "abort": {
       "already_configured": "This inverter is already set up.",
       "already_in_progress": "Setup for this inverter is already in progress.",
+      "no_devices_found": "No new Delta M4-TL-US or M8-TL-US inverter was found. Check that it's in range of your Bluetooth adapter or an ESPHome Bluetooth proxy with active connections, and that M Professional isn't connected to it.",
       "not_supported": "This device's name doesn't match a Delta M4-TL-US or M8-TL-US inverter."
     }
   },
