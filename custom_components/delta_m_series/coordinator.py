@@ -7,7 +7,9 @@ from datetime import timedelta
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import sun
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
 from homeassistant.util import dt as dt_util
 
@@ -16,6 +18,7 @@ from .const import (
     CONF_MODEL,
     LIVE_KEYS,
     NAK_BACKOFF_COUNT,
+    NIGHT_POLL_SECONDS,
     POLL_INTERVAL_SECONDS,
     POLL_KEYS,
     RATED_WATTS,
@@ -67,6 +70,13 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         else:
             self._today.seed(value)
 
+    def _asleep_seconds(self) -> int:
+        """The wait while the inverter sleeps: longer with the sun down, but ending at sunrise."""
+        if sun.is_up(self.hass):
+            return SLOW_POLL_SECONDS
+        to_sunrise = sun.get_astral_event_next(self.hass, SUN_EVENT_SUNRISE) - dt_util.utcnow()
+        return max(SLOW_POLL_SECONDS, min(NIGHT_POLL_SECONDS, int(to_sunrise.total_seconds())))
+
     async def _async_update_data(self) -> InverterData:
         try:
             values = await self.client.async_read(POLL_KEYS)
@@ -75,9 +85,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             raise UpdateFailedUnreachable(str(err) or "the inverter did not answer in time") from err
         except (BleakError, ProtocolError) as err:
             raise UpdateFailed(str(err)) from err
-        # Only the inverter's own AC-power NAK means night, never 0 W.
+        # Only the inverter's own AC-power NAK means asleep, never 0 W or the sun.
         self._nak_streak = self._nak_streak + 1 if values["ac_power"] is None else 0
-        seconds = SLOW_POLL_SECONDS if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
+        seconds = self._asleep_seconds() if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
             _LOGGER.debug("Polling every %s s", seconds)

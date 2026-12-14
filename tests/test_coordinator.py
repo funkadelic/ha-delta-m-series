@@ -5,7 +5,10 @@ from datetime import timedelta
 import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.sun import get_astral_event_next
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.delta_m_series import client
@@ -13,6 +16,7 @@ from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
     NAK_BACKOFF_COUNT,
+    NIGHT_POLL_SECONDS,
     SLOW_POLL_SECONDS,
 )
 
@@ -21,6 +25,7 @@ from .conftest import FakeInverter, poll, setup_entry
 
 FAST = timedelta(seconds=30)
 SLOW = timedelta(seconds=SLOW_POLL_SECONDS)
+NIGHT = timedelta(seconds=NIGHT_POLL_SECONDS)
 SERIAL_REQUEST = BY_KEY["serial_number"].request
 
 
@@ -80,6 +85,52 @@ async def test_interval_restored_by_first_ack(
     for _ in range(NAK_BACKOFF_COUNT - 1):
         await poll(hass, freezer)
     assert interval(entry) == FAST
+
+
+# At HA's test home on 2026-12-11 the sun rises at 14:41:45 UTC and sets at 00:42:46 UTC the next day.
+@pytest.mark.freeze_time("2026-12-12 00:39:00+00:00")
+async def test_interval_night_once_the_sun_is_down(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """An inverter asleep before sunset must keep 5 min until the sun is down, then wait 30 min."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT)
+    assert interval(entry) == SLOW
+    await release_link(hass, freezer)
+    await poll(hass, freezer, seconds=SLOW_POLL_SECONDS)
+    assert interval(entry) == NIGHT
+
+
+@pytest.mark.freeze_time("2026-12-12 02:00:00+00:00")
+async def test_interval_stays_fast_while_producing_after_sunset(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """The sun alone must never slow polling while AC power answers."""
+    entry = await setup_entry(hass)
+    for _ in range(NAK_BACKOFF_COUNT):
+        await poll(hass, freezer)
+    assert interval(entry) == FAST
+
+
+@pytest.mark.freeze_time("2026-12-11 14:30:00+00:00")
+async def test_interval_night_wait_ends_at_sunrise(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A night wait must not run past sunrise, or the morning's first readings come late."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT)
+    wait = interval(entry)
+    assert wait is not None
+    assert SLOW < wait < NIGHT
+    sunrise = get_astral_event_next(hass, SUN_EVENT_SUNRISE)
+    assert timedelta(0) <= sunrise - (dt_util.utcnow() + wait) < timedelta(seconds=1)
+
+
+@pytest.mark.freeze_time("2026-12-11 14:38:00+00:00")
+async def test_interval_just_before_sunrise_is_not_shortened(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Sunrise seconds away must not make polls faster than the 5 min that leaves the app room."""
+    entry = await night_entry(hass, fake_inverter, freezer, NAK_BACKOFF_COUNT)
+    assert interval(entry) == SLOW
 
 
 async def test_interval_failed_poll_keeps_streak(

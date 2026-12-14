@@ -12,7 +12,13 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series.client import BY_KEY
-from custom_components.delta_m_series.const import ADVERT_WAIT_SECONDS, NAK_BACKOFF_COUNT, POLL_INTERVAL_SECONDS
+from custom_components.delta_m_series.const import (
+    ADVERT_WAIT_SECONDS,
+    CLIENT_IDLE_DISCONNECT_SECONDS,
+    NAK_BACKOFF_COUNT,
+    NIGHT_POLL_SECONDS,
+    POLL_INTERVAL_SECONDS,
+)
 
 from .captured import M4_NIGHT_REPLIES, SERIAL
 from .conftest import ADDRESS, FakeInverter, inject_advert, poll, setup_entry, state_of
@@ -123,6 +129,33 @@ async def test_adverts_leave_night_polling_alone(
     assert not fake_inverter.clients[0].is_connected
     assert len(fake_inverter.connect_addresses) == 1
     assert entry.runtime_data.update_interval == timedelta(seconds=300)
+
+
+@pytest.mark.freeze_time("2026-12-12 04:00:00+00:00")
+async def test_failed_night_poll_recovers_on_the_next_advert(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A poll that fails after a 30 min night wait must recover on an advert, not 30 min later."""
+    fake_inverter.replies.update(M4_NIGHT_REPLIES)
+    entry = await setup_entry(hass)
+    for _ in range(NAK_BACKOFF_COUNT - 1):
+        await poll(hass, freezer, advert=None)
+    coordinator = entry.runtime_data
+    assert coordinator.update_interval == timedelta(seconds=NIGHT_POLL_SECONDS)
+    freezer.tick(timedelta(seconds=CLIENT_IDLE_DISCONNECT_SECONDS + 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    fake_inverter.errors["ac_voltage"] = BleakError("not connected")
+    await poll(hass, freezer, seconds=NIGHT_POLL_SECONDS)
+    assert len(fake_inverter.clients) == 2
+    assert not coordinator.last_update_success
+
+    del fake_inverter.errors["ac_voltage"]
+    inject_advert(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert coordinator.last_update_success
+    assert len(fake_inverter.clients) == 3
 
 
 async def start_poll(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:

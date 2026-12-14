@@ -19,7 +19,8 @@ ADVERT_WAIT_SECONDS: Final = 5  # how long a poll waits for an advert before it 
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
 CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read; slowest proxy connect 1.4 s
 CLIENT_IDLE_DISCONNECT_SECONDS: Final = 40  # held across 30 s polls; shorter than the 45 s idle gap that survived at night
-SLOW_POLL_SECONDS: Final = 300  # night polling once AC power stops answering, which frees the link for the app
+SLOW_POLL_SECONDS: Final = 300  # once AC power stops answering, which frees the link for the app
+NIGHT_POLL_SECONDS: Final = 1800  # the same with the sun down; today's midnight reset then shows within an hour
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
 
 # Read in this order after the serial read.

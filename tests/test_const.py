@@ -14,6 +14,7 @@ from custom_components.delta_m_series.const import (
     LIFETIME_RATE_MARGIN,
     LIFETIME_SLACK_WH,
     NAK_BACKOFF_COUNT,
+    NIGHT_POLL_SECONDS,
     POLL_INTERVAL_SECONDS,
     POLL_KEYS,
     RATED_WATTS,
@@ -45,6 +46,7 @@ def test_durations_are_positive_ints() -> None:
         CLIENT_IDLE_DISCONNECT_SECONDS,
         SLOW_POLL_SECONDS,
         NAK_BACKOFF_COUNT,
+        NIGHT_POLL_SECONDS,
     ):
         assert type(value) is int
         assert value > 0
@@ -62,7 +64,7 @@ def test_held_link_is_released_before_the_inverter_drops_it() -> None:
 
 def test_night_constants_keep_their_relations() -> None:
     """Idle release must fire between slow polls, and one stray NAK must never count as night."""
-    assert CLIENT_IDLE_DISCONNECT_SECONDS < SLOW_POLL_SECONDS
+    assert CLIENT_IDLE_DISCONNECT_SECONDS < SLOW_POLL_SECONDS < NIGHT_POLL_SECONDS
     assert NAK_BACKOFF_COUNT >= 2
 
 
