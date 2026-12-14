@@ -104,6 +104,26 @@ async def test_newest_address_wins(hass: HomeAssistant, fake_inverter: FakeInver
     assert result["data"][CONF_ADDRESS] == ADDRESS
 
 
+async def test_open_form_uses_the_address_heard_at_submit(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """A form left open over an address change must not create an entry that can never connect."""
+    with patch("tests.conftest.monotonic_time_coarse", return_value=monotonic_time_coarse() - 30):
+        inject_advert(hass, ADDRESS)
+    form = await start_user_flow(hass)
+    inject_advert(hass, NEW_ADDRESS)
+    result = await hass.config_entries.flow.async_configure(form["flow_id"], {CONF_KEY: KEY})
+    assert result["data"][CONF_ADDRESS] == NEW_ADDRESS
+
+
+async def test_open_form_keeps_a_configured_address(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """Submitting an old form must not move an inverter added meanwhile back to its old address."""
+    inject_advert(hass, ADDRESS)
+    form = await start_user_flow(hass)
+    entry = await setup_entry(hass, address=NEW_ADDRESS)
+    result = await hass.config_entries.flow.async_configure(form["flow_id"], {CONF_KEY: KEY})
+    assert result["reason"] == "already_configured"
+    assert entry.data[CONF_ADDRESS] == NEW_ADDRESS
+
+
 @pytest.mark.parametrize(("name", "connectable"), [("M5-TL-US  SN: 7890", True), ("M4-TL-US  SN: 7890", False)])
 async def test_nothing_to_add(hass: HomeAssistant, fake_inverter: FakeInverter, name: str, connectable: bool) -> None:
     """Other devices, and inverters only a passive scanner hears, must not be offered."""

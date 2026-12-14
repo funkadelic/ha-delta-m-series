@@ -13,7 +13,7 @@
     "abort": {
       "already_configured": "This inverter is already set up.",
       "already_in_progress": "Setup for this inverter is already in progress.",
-      "no_devices_found": "No new Delta M4-TL-US or M8-TL-US inverter was found. Check that it's in range of your Bluetooth adapter or an ESPHome Bluetooth proxy with active connections, and that M Professional isn't connected to it.",
+      "no_devices_found": "No new Delta M4-TL-US or M8-TL-US inverter was found. Check that it's in range of your Bluetooth adapter or ESPHome Bluetooth proxy, and that M Professional isn't connected to it. A proxy needs active connections turned on.",
       "not_supported": "This device's name doesn't match a Delta M4-TL-US or M8-TL-US inverter."
     }
   },
