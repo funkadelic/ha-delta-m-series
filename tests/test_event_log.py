@@ -1,4 +1,4 @@
-"""The event log decoder, the Last event sensor and the diagnostics download."""
+"""The event log decoder and the Last event sensor."""
 
 from pathlib import Path
 
@@ -9,14 +9,12 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
-from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
-from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.delta_m_series.const import EVENT_LOG_KEYS, EVENT_LOG_SECONDS
 from custom_components.delta_m_series.event_log import decode_log
 
-from .captured import CAPTURED_REQUESTS, REGISTER_REFUSED, SERIAL, ack_frame, event_entry
-from .conftest import ADDRESS, FakeInverter, poll, setup_entry, state_of
+from .captured import CAPTURED_REQUESTS, REGISTER_REFUSED, ack_frame, event_entry
+from .conftest import FakeInverter, poll, setup_entry, state_of
 
 PV_LOW = "00 01 00 00 00 00 00 00 00 00"
 
@@ -49,21 +47,6 @@ def test_unknown_event_and_change_keep_their_raw_bytes() -> None:
 )
 def test_unreadable_entry_is_shown_raw_without_a_time(entry: bytes) -> None:
     assert decode_log(entry) == [{"time": None, "change": None, "event": None, "raw": entry.hex(" ")}]
-
-
-async def test_download_holds_the_log_newest_first(
-    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator
-) -> None:
-    entry = await setup_entry(hass)
-    data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
-
-    assert data["event_log_error"] is None
-    times = [event["time"] for event in data["event_log"]]
-    assert len(times) == 20
-    assert times[0] == "2026-12-01T08:48:31"
-    assert times == sorted(times, reverse=True)
-    assert SERIAL not in str(data)
-    assert ADDRESS not in str(data)
 
 
 def log_reads(inverter: FakeInverter) -> int:
@@ -125,41 +108,3 @@ async def test_sensor_before_any_log_and_with_an_empty_one(
     await poll(hass, freezer, seconds=EVENT_LOG_SECONDS)
     state = state_of(hass, "last_event")
     assert (state.state, state.attributes["events"]) == (STATE_UNKNOWN, [])
-
-
-async def test_refused_half_still_shows_the_other(
-    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator
-) -> None:
-    fake_inverter.replies["event_log_2"] = REGISTER_REFUSED
-    entry = await setup_entry(hass)
-    data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
-    assert len(data["event_log"]) == 10
-    assert data["event_log_error"] == "the inverter returned no data for event_log_2"
-
-
-async def test_dropped_link_is_reported_and_the_next_poll_recovers(
-    hass: HomeAssistant,
-    fake_inverter: FakeInverter,
-    hass_client: ClientSessionGenerator,
-    freezer: FrozenDateTimeFactory,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    entry = await setup_entry(hass)
-    fake_inverter.drop_on = "event_log_1"
-    data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
-    assert data["event_log"] == []
-    assert data["event_log_error"] == "read failed (BleakError), see the Home Assistant log"
-    assert "Event log read from M4-TL-US 7890 failed: inverter disconnected" in caplog.text
-
-    await poll(hass, freezer)
-    assert state_of(hass, "ac_power").state == "1003"
-
-
-async def test_unloaded_entry_is_not_read(
-    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator
-) -> None:
-    entry = await setup_entry(hass)
-    await hass.config_entries.async_unload(entry.entry_id)
-    data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
-    assert data["event_log_error"] == "the integration is not loaded"
-    assert len(fake_inverter.connections) == 1

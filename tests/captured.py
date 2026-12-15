@@ -27,6 +27,17 @@ CAPTURED_REQUESTS = {
     "error_code": "02 05 01 02 0e 28 68 42 03",
     "event_log_1": "01 65 c6 59 00 5a 21 62",
     "event_log_2": "01 65 c6 b3 00 5a 00 96",
+    "zigbee_status": "02 05 01 02 00 65 ac 17 03",
+    "zigbee_signal": "02 05 01 02 00 68 6d d2 03",
+    "zigbee_pan_id": "02 05 01 02 00 69 ac 12 03",
+    "raw_0133": "02 05 01 02 01 33 2d b9 03",
+    "raw_732e": "02 05 01 02 73 2e c9 10 03",
+    "raw_7802": "02 05 01 02 78 02 cf fd 03",
+    "raw_7902": "02 05 01 02 79 02 ce 6d 03",
+    "raw_7903": "02 05 01 02 79 03 0f ad 03",
+    "raw_7b01": "02 05 01 02 7b 01 8f 0c 03",
+    "raw_c557": "01 65 c5 57 00 01 01 1e",
+    "raw_c559": "01 65 c5 59 00 01 60 dd",
 }
 
 # The serial number reply arrives as two notifications at MTU 23.
@@ -175,4 +186,14 @@ _LOG_ENTRIES = [
 EVENT_LOG_REPLIES = {
     "event_log_1": ack_frame("event_log_1", b"".join(_LOG_ENTRIES[:10])),
     "event_log_2": ack_frame("event_log_2", b"".join(_LOG_ENTRIES[10:])),
+}
+
+# Captured data bytes, with a synthetic ZigBee network ID.
+EXTRA_REPLIES = {
+    "zigbee_status": "02 06 01 06 00 65 00 00 00 10 c1 a8 03",
+    "zigbee_signal": "02 06 01 03 00 68 33 52 37 03",
+    "zigbee_pan_id": ack_frame("zigbee_pan_id", bytes(6) + b"\x12\x34"),
+    **{key: ack_frame(key, bytes(4)) for key in ("raw_0133", "raw_732e", "raw_7802", "raw_7902", "raw_7903")},
+    **{key: ack_frame(key, bytes(2)) for key in ("raw_c557", "raw_c559")},
+    "raw_7b01": ack_frame("raw_7b01", b"\x00\x00\x03\xff"),
 }

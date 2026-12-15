@@ -18,6 +18,7 @@ Each inverter is its own device in Home Assistant, with these sensors:
 - AC power, AC voltage, AC current and AC frequency
 - PV power, plus PV voltage and PV current for each PV string (two on the M4-TL-US, three on the M8-TL-US)
 - Status code and Error code, shown as the raw numbers the inverter sends. We don't know yet what the numbers mean.
+- ZigBee status, ZigBee signal and ZigBee network ID, for the link between the inverter and a gateway such as Tesla's. They update every 5 minutes.
 
 The device page shows the model, the serial number and the firmware versions. The power and safety versions appear once the inverter is awake.
 
@@ -40,7 +41,18 @@ content: |-
   {% endfor %}
 ```
 
-An event the integration can't name yet shows its raw bytes instead. Download diagnostics on the inverter's device page reads the log right away and includes the raw bytes of every event.
+An event the integration can't name yet shows its raw bytes instead.
+
+### Diagnostics
+
+Choose Download diagnostics on the inverter's device page to get a file for troubleshooting. Home Assistant reads the inverter right away for it. The file holds:
+
+- The latest readings, firmware versions, polling state and Bluetooth signal
+- The event log, with the raw bytes of every event
+- The ZigBee status, signal and network ID
+- Eight raw values the M Professional app reads all the time. Some may be fault flags, so a file downloaded during a fault is especially useful.
+
+The file leaves out the inverter's serial number and its Bluetooth and ZigBee addresses.
 
 ## Development
 

@@ -8,7 +8,15 @@ from bleak.exc import BleakError
 
 from custom_components.delta_m_series.protocol import READS, WRITE_UUID
 
-from .captured import CODE_REPLIES, EVENT_LOG_REPLIES, FIRMWARE_REPLIES, M4_DAY_REPLIES, M4_PV_REPLIES, SERIAL_REPLY
+from .captured import (
+    CODE_REPLIES,
+    EVENT_LOG_REPLIES,
+    EXTRA_REPLIES,
+    FIRMWARE_REPLIES,
+    M4_DAY_REPLIES,
+    M4_PV_REPLIES,
+    SERIAL_REPLY,
+)
 
 _KEY_BY_REQUEST = {read.request: read.key for read in READS}
 
@@ -76,6 +84,7 @@ class FakeInverter:
             **M4_PV_REPLIES,
             **CODE_REPLIES,
             **EVENT_LOG_REPLIES,
+            **EXTRA_REPLIES,
         }
         self.errors: dict[str, Exception] = {}
         self.connect_error: Exception | None = None

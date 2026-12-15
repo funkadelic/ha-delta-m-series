@@ -1,6 +1,7 @@
 """Polling coordinator for one inverter."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -20,6 +21,7 @@ from .const import (
     DOMAIN,
     EVENT_LOG_KEYS,
     EVENT_LOG_SECONDS,
+    EXTRA_RETRY_SECONDS,
     FIRMWARE_KEYS,
     FIRMWARE_PLACEHOLDER,
     FIRMWARE_RETRY_SECONDS,
@@ -30,6 +32,8 @@ from .const import (
     POLL_INTERVAL_SECONDS,
     RATED_WATTS,
     SLOW_POLL_SECONDS,
+    ZIGBEE_KEYS,
+    ZIGBEE_SECONDS,
 )
 from .event_log import decode_log
 from .firmware import firmware_line, replaces
@@ -85,7 +89,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._firmware_link = 0
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
         self.events: list[dict[str, Any]] | None = None  # the event log, newest first; None until it is read
-        self._events_due: datetime | None = None
+        self.zigbee: dict[str, Any] = {}  # the last ZigBee read
+        self._due: dict[str, datetime] = {}  # next read of each extra group, by its first key
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
@@ -124,6 +129,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         data = InverterData(**values)
         await self._read_firmware()
         await self._read_events()
+        await self._read_zigbee()
         return data
 
     async def _read_firmware(self) -> None:
@@ -148,18 +154,30 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self.publish_firmware()
 
     async def _read_events(self) -> None:
-        """Refresh the event log once an hour on a live link; a failure never fails the poll."""
-        if self.client.link_down or (self._events_due is not None and dt_util.utcnow() < self._events_due):
-            return
-        self._events_due = dt_util.utcnow() + timedelta(seconds=EVENT_LOG_SECONDS)
-        try:
-            answers = await self.client.async_read(EVENT_LOG_KEYS)
-        except Exception as err:
-            _LOGGER.debug("Event log read from %s failed: %s", self.name, err)
-            return
-        if answers[EVENT_LOG_KEYS[0]]:  # without the newest half, the last list is the better one
+        """Refresh the event log once an hour."""
+        answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS)
+        if answers and answers[EVENT_LOG_KEYS[0]]:  # without the newest half, the last list is the better one
             entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key] or b"")]
             self.events = [entry for entry in entries if entry["time"] is not None]
+
+    async def _read_zigbee(self) -> None:
+        """Refresh the ZigBee link state; a failed read clears it, since the old state may be wrong."""
+        answers = await self._read_extra(ZIGBEE_KEYS, ZIGBEE_SECONDS)
+        if answers is not None:
+            self.zigbee = answers
+
+    async def _read_extra(self, keys: Sequence[str], seconds: int) -> dict[str, Any] | None:
+        """Read keys on a live link: None when not due, empty on a failure, which never fails the poll."""
+        now = dt_util.utcnow()
+        if self.client.link_down or now < self._due.get(keys[0], now):
+            return None
+        self._due[keys[0]] = now + timedelta(seconds=seconds)
+        try:
+            return await self.client.async_read(keys)
+        except Exception as err:
+            _LOGGER.debug("Read of %s from %s failed: %s", keys[0], self.name, err)
+            self._due[keys[0]] = now + timedelta(seconds=EXTRA_RETRY_SECONDS)
+            return {}
 
     def publish_firmware(self) -> None:
         """Put the firmware line on the device page, once the device exists."""
