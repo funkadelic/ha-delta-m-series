@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.delta_m_series.client import BY_KEY
-from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS
+from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS, FIRMWARE_RETRY_SECONDS
 from custom_components.delta_m_series.firmware import firmware_line, replaces
 
 from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, M4_PV_NIGHT_REPLIES, M4_PV_REPLIES, SERIAL, ack_frame, nak_frame
@@ -81,9 +81,27 @@ async def test_failed_firmware_read_keeps_the_readings(
     assert f"Firmware read from {TITLE} failed: {error}" in messages(caplog)
 
     del fake_inverter.errors["firmware_power"]
-    await poll(hass, freezer)
+    await poll(hass, freezer, seconds=FIRMWARE_RETRY_SECONDS)
     assert state_of(hass, "ac_power").state == "1003"
     assert shown(hass, entry) == FULL
+
+
+async def test_failing_firmware_read_drops_the_link_once_an_hour(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A firmware read that keeps failing is not retried every poll, so the link is held."""
+    fake_inverter.errors["firmware_power"] = BleakError("boom")
+    await setup_entry(hass)
+    assert len(fake_inverter.connections) == 1
+    await poll(hass, freezer)
+    await poll(hass, freezer)
+    assert len(fake_inverter.connections) == 2
+    assert asked(fake_inverter.connections[1]) == {key: 0 for key in FIRMWARE_KEYS}
+    assert state_of(hass, "ac_power").state == "1003"
+
+    await poll(hass, freezer, seconds=FIRMWARE_RETRY_SECONDS)
+    assert asked(fake_inverter.connections[1])["firmware_power"] == 1
+    assert state_of(hass, "ac_power").state == "1003"
 
 
 def test_line_is_complete_or_the_system_version() -> None:

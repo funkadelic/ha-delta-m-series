@@ -14,7 +14,8 @@ POLL_INTERVAL_SECONDS: Final = (
     30  # held polls were answered every time at 30 s; a failed poll drops the link, so the next one reconnects
 )
 REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; a clean PC request took up to 4.5 s, proxy reads averaged at most 0.2 s
-READ_BUDGET_SECONDS: Final = 15  # all of one poll's reads; two slow replies still fit, and it ends before the next poll
+READ_BUDGET_SECONDS: Final = 25  # one poll's reads (up to 15); two slow replies fit, and it ends before the next poll
+FIRMWARE_RETRY_SECONDS: Final = 3600  # after a failed firmware read, wait this long before asking again
 ADVERT_WAIT_SECONDS: Final = 5  # how long a poll waits for an advert before it gives up without connecting
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
 CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read; slowest proxy connect 1.4 s

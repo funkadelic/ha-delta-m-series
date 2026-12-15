@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
@@ -19,6 +19,7 @@ from .const import (
     DOMAIN,
     FIRMWARE_KEYS,
     FIRMWARE_PLACEHOLDER,
+    FIRMWARE_RETRY_SECONDS,
     LIVE_KEYS,
     MODEL_KEYS,
     NAK_BACKOFF_COUNT,
@@ -78,6 +79,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._today = TodayGuard()
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
+        self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
@@ -123,13 +125,15 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self._firmware_link = self.client.link_count
             self._firmware = {}
         missing = [key for key in FIRMWARE_KEYS if key not in self._firmware]
-        if not missing:
+        if not missing or (self._firmware_retry_at is not None and dt_util.utcnow() < self._firmware_retry_at):
             return
         try:
             answers = await self.client.async_read(missing)
-        except (BleakError, ProtocolError, TimeoutError) as err:
+        except Exception as err:
             _LOGGER.debug("Firmware read from %s failed: %s", self.name, err)
+            self._firmware_retry_at = dt_util.utcnow() + timedelta(seconds=FIRMWARE_RETRY_SECONDS)
             return
+        self._firmware_retry_at = None
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
         self._firmware.update((key, value) for key, value in answers.items() if value and value != FIRMWARE_PLACEHOLDER)
         self.publish_firmware()
