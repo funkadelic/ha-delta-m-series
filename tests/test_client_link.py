@@ -65,7 +65,12 @@ async def test_idle_timer_skips_a_link_in_use(
     """Dropping the link under a running read would fail that read for no reason."""
     await link.async_read(POLL_KEYS)
     async with link._lock:
-        await go_idle(hass, freezer)
+        # Not go_idle: waiting on the timer task while holding the lock would hang, not fail, without the guard.
+        freezer.tick(timedelta(seconds=CLIENT_IDLE_DISCONNECT_SECONDS + 1))
+        async_fire_time_changed(hass)
+        for _ in range(10):
+            await asyncio.sleep(0)
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert fake_inverter.clients[0].is_connected
 
 
