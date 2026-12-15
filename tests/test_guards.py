@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from custom_components.delta_m_series.const import RESTART_CONFIRM_READS
 from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
 
 NOON = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
@@ -82,6 +83,34 @@ def test_restart_limit_ignores_time() -> None:
     assert guard.check(2881001, NOON) == 1000
     assert guard.check(2881001, at(48)) == 1000
     assert guard.check(2000, at(48)) == 2000
+
+
+def test_restart_over_the_limit_recovers_once_readings_agree() -> None:
+    """After a very long outage the counter must catch up instead of staying frozen."""
+    guard = LifetimeGuard(4000)
+    guard.seed(1000)
+    for n in range(RESTART_CONFIRM_READS - 1):
+        assert guard.check(5000000 + n, at(n / 120)) == 1000
+    assert guard.check(None, at(0.1)) == 1000
+    assert guard.check(5000100, at(0.1)) == 5000100
+    assert guard.check(9000000, at(0.1)) == 5000100
+
+
+@pytest.mark.parametrize("odd", [0, 999, 4000000, 9000000])
+def test_restart_confirmation_starts_over_when_readings_disagree(odd: int) -> None:
+    """Scattered bad readings must never add up to a confirmation, and a reading below the stored one never shows."""
+    guard = LifetimeGuard(4000)
+    guard.seed(1000)
+    for reading in [5000000] * (RESTART_CONFIRM_READS - 1) + [odd] + [5000000] * (RESTART_CONFIRM_READS - 1):
+        assert guard.check(reading, NOON) == 1000
+
+
+def test_readings_below_the_stored_value_are_never_confirmed() -> None:
+    """Home Assistant would count a drop as a meter reset."""
+    guard = LifetimeGuard(4000)
+    guard.seed(1000)
+    for _ in range(RESTART_CONFIRM_READS * 2):
+        assert guard.check(999, NOON) == 1000
 
 
 def test_new_entry_takes_any_positive_first_reading() -> None:
