@@ -112,19 +112,19 @@ class DeltaClient:
             )
         _LOGGER.debug("Connecting to %s", self._address)
         async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
-            started = time.monotonic()
+            started, up = time.monotonic(), [float("inf")]  # up: when the link came up; a drop before that forgets every advert
             client = await establish_connection(
                 BleakClientWithServiceCache,
                 device,
                 self._address,
-                disconnected_callback=partial(self._on_disconnect, started),
+                disconnected_callback=partial(self._on_disconnect, up),
                 max_attempts=CONNECT_ATTEMPTS,
                 # A retry may need a different proxy than the first attempt.
                 ble_device_callback=lambda: (
                     bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True) or device
                 ),
             )
-            connected = time.monotonic()
+            connected = up[0] = time.monotonic()
             try:
                 # The inverter drops a link whose first request is not the serial read.
                 await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))
@@ -180,8 +180,8 @@ class DeltaClient:
         if frame is not None:
             pending.set_result(frame)
 
-    def _on_disconnect(self, started: float, client: BleakClientWithServiceCache) -> None:
-        self.adverts.forget(started)
+    def _on_disconnect(self, up: list[float], client: BleakClientWithServiceCache) -> None:
+        self.adverts.forget(up[0])
         if client is self._client:
             self._client = None
         if client is self._requested and self._pending is not None and not self._pending.done():

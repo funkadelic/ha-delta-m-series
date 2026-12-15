@@ -20,7 +20,7 @@ class AdvertWatch:
         self._event.set()
 
     def forget(self, since: float) -> None:
-        """Drop the last advert unless it came after `since`, when the ended link started (no adverts while connected)."""
+        """Drop the last advert unless it came after `since`, when the ended link came up (no adverts while connected)."""
         if self._heard <= since:
             self._heard = float("-inf")
 

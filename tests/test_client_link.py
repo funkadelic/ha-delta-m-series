@@ -186,3 +186,20 @@ async def test_late_disconnect_of_a_replaced_link_keeps_a_fresh_advert(
     assert time.monotonic() - link.adverts._heard <= ADVERT_GAP_MAX_SECONDS
     await link.async_read(POLL_KEYS)
     assert len(fake_inverter.clients) == 2
+
+
+async def test_an_advert_heard_while_connecting_is_stale_after_the_link_drops(
+    fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, link: DeltaClient
+) -> None:
+    """The inverter stops advertising only once the link is up; an advert from before that is old news after a drop."""
+
+    def advert_while_connecting() -> None:
+        freezer.tick(timedelta(seconds=1))
+        link.adverts.heard()
+        freezer.tick(timedelta(seconds=0.4))
+
+    fake_inverter.while_connecting = advert_while_connecting
+    await link.async_read(POLL_KEYS)
+    freezer.tick(timedelta(seconds=0.2))
+    fake_inverter.drop()
+    assert time.monotonic() - link.adverts._heard > ADVERT_GAP_MAX_SECONDS

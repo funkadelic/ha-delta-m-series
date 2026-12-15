@@ -4,6 +4,7 @@ After a drop it waits for the next advert, reconnects and carries on with the sc
 Sends only allowlisted reads from protocol.py (beside the script or in the repo).
 
 Usage (Windows):  py -u delta_ble_hold.py M4-TL-US [--all] [--csv=run.csv] [--gaps=0,30*10] [--no-scan] [-v]
+One-shot read of every key:  py -u delta_ble_hold.py M4-TL-US --all --gaps=0
 """
 
 import asyncio
