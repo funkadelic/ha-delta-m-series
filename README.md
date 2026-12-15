@@ -23,6 +23,10 @@ The device page shows the model, the serial number and the firmware versions. Th
 
 At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. PV power still answers and shows 0 W.
 
+### Event log
+
+The inverter keeps its last 20 events, the same list M Professional shows as System Log. To see them, open the inverter's device page and choose Download diagnostics. The events are read only when you download the file. Times come from the inverter's own clock. An event the integration can't name yet shows its raw bytes and no name.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -12,6 +12,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
 from custom_components.delta_m_series.client import DeltaClient
+from custom_components.delta_m_series.diagnostics import async_get_config_entry_diagnostics
 
 from .captured import CAPTURED_REQUESTS, M4_NIGHT_REPLIES
 from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, FakeInverter, inject_advert, poll, setup_entry
@@ -77,8 +78,8 @@ def test_no_frames_built_outside_protocol() -> None:
 async def test_every_write_was_captured_from_the_app(
     hass: HomeAssistant, fake_inverter: FakeInverter, fake_m8: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Day polls, a reconnect and a night poll of an M4 beside an M8 must only send bytes the vendor app sent."""
-    await setup_entry(hass)
+    """Day polls, a reconnect, a night poll and a diagnostics download must only send bytes the vendor app sent."""
+    m4 = await setup_entry(hass)
     await setup_entry(hass, address=M8_ADDRESS, model=M8_MODEL)
     await poll(hass, freezer)
     await poll(hass, freezer)
@@ -86,6 +87,7 @@ async def test_every_write_was_captured_from_the_app(
     await poll(hass, freezer)
     fake_inverter.replies.update(M4_NIGHT_REPLIES)
     await poll(hass, freezer)
+    await async_get_config_entry_diagnostics(hass, m4)
 
     assert (len(fake_inverter.connections), len(fake_m8.connections)) == (2, 1)
     captured = set(CAPTURED_REQUESTS.values())

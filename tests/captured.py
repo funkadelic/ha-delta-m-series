@@ -25,6 +25,8 @@ CAPTURED_REQUESTS = {
     "pv_power": "01 65 b3 b0 00 01 ab 61",
     "status_code": "02 05 01 02 01 14 6d a3 03",
     "error_code": "02 05 01 02 0e 28 68 42 03",
+    "event_log_1": "01 65 c6 59 00 5a 21 62",
+    "event_log_2": "01 65 c6 b3 00 5a 00 96",
 }
 
 # The serial number reply arrives as two notifications at MTU 23.
@@ -154,4 +156,23 @@ M8_STATES = {
     "pv_power": "2662",
     "status_code": "0",
     "error_code": "0",
+}
+
+
+def event_entry(when: str, event: str, change: int) -> bytes:
+    """One event log entry in the captured layout; when is month, day, hour, year, second, minute in hex."""
+    body = bytes.fromhex(when) + bytes.fromhex(event)
+    return body + bytes(((sum(body) + change) & 0xFF, change))
+
+
+# Captured event bits with synthetic times, newest first.
+_LOG_ENTRIES = [
+    event_entry("0c 01 08 1a 1f 30", "01 00 00 00 00 00 00 80 84 66", 5),
+    event_entry("0b 02 10 1a 2f 27", "00 00 00 40 00 00 00 00 00 00", 3),
+    event_entry("0b 01 08 1a 29 13", "04 00 00 00 00 00 00 00 00 00", 3),
+    *[event_entry(f"08 {day:02x} 0a 1a 25 0b", "00 01 00 00 00 00 00 00 00 00", 5) for day in range(17, 0, -1)],
+]
+EVENT_LOG_REPLIES = {
+    "event_log_1": ack_frame("event_log_1", b"".join(_LOG_ENTRIES[:10])),
+    "event_log_2": ack_frame("event_log_2", b"".join(_LOG_ENTRIES[10:])),
 }

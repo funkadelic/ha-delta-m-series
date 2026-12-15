@@ -185,4 +185,6 @@ READS: tuple[Read, ...] = (
     Read("pv_power", _modbus_request(0xB3B0), _uint),  # W
     Read("status_code", _serial_request(0x01, 0x14), _uint),  # raw, meaning unknown
     Read("error_code", _serial_request(0x0E, 0x28), _uint),  # raw, meaning unknown
+    Read("event_log_1", _modbus_request(0xC659, 90), bytes),  # entries 1 to 10, newest first
+    Read("event_log_2", _modbus_request(0xC6B3, 90), bytes),  # entries 11 to 20
 )

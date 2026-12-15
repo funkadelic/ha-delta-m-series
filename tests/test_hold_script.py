@@ -95,10 +95,10 @@ def test_modbus_exception_frame_is_classified_exc(monkeypatch: pytest.MonkeyPatc
 
 
 def test_all_flag_probes_every_read_after_the_serial(monkeypatch: pytest.MonkeyPatch) -> None:
-    """--all must cover the 18 non-serial reads; the serial read is sent separately first."""
+    """--all must cover the 20 non-serial reads; the serial read is sent separately first."""
     hold = load(monkeypatch, "--all")
     assert list(hold.READS[1:]) == hold.PROBES
-    assert len(hold.PROBES) == 18
+    assert len(hold.PROBES) == 20
 
 
 def test_default_probes_are_the_three_headline_reads(monkeypatch: pytest.MonkeyPatch) -> None:
