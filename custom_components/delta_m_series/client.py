@@ -117,7 +117,7 @@ class DeltaClient:
                 BleakClientWithServiceCache,
                 device,
                 self._address,
-                disconnected_callback=self._on_disconnect,
+                disconnected_callback=partial(self._on_disconnect, started),
                 max_attempts=CONNECT_ATTEMPTS,
                 # A retry may need a different proxy than the first attempt.
                 ble_device_callback=lambda: (
@@ -180,8 +180,8 @@ class DeltaClient:
         if frame is not None:
             pending.set_result(frame)
 
-    def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
-        self.adverts.forget()
+    def _on_disconnect(self, started: float, client: BleakClientWithServiceCache) -> None:
+        self.adverts.forget(started)
         if client is self._client:
             self._client = None
         if client is self._requested and self._pending is not None and not self._pending.done():

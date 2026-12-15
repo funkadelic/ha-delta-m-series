@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from datetime import timedelta
 
 import pytest
@@ -11,7 +12,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series import client as client_module
 from custom_components.delta_m_series.client import BY_KEY, DeltaClient
-from custom_components.delta_m_series.const import CLIENT_IDLE_DISCONNECT_SECONDS, POLL_KEYS
+from custom_components.delta_m_series.const import ADVERT_GAP_MAX_SECONDS, CLIENT_IDLE_DISCONNECT_SECONDS, POLL_KEYS
 from custom_components.delta_m_series.protocol import ProtocolError
 
 from .captured import SERIAL, ack_frame
@@ -165,3 +166,18 @@ async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeI
         await link.async_read(POLL_KEYS)
     assert not fake_inverter.clients[-1].is_connected
     assert fake_inverter.connections[-1] == [SERIAL_REQUEST]
+
+
+async def test_late_disconnect_of_a_replaced_link_keeps_a_fresh_advert(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, link: DeltaClient
+) -> None:
+    """An advert heard after a link ended is current; that link's late callback must not erase it."""
+    await link.async_read(POLL_KEYS)
+    await go_idle(hass, freezer)
+    inject_advert(hass)
+    old = fake_inverter.clients[0]
+    old._disconnected(old)
+    # Checked directly: under frozen time a connect waiting for an advert would hang, not fail.
+    assert time.monotonic() - link.adverts._heard <= ADVERT_GAP_MAX_SECONDS
+    await link.async_read(POLL_KEYS)
+    assert len(fake_inverter.clients) == 2

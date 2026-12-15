@@ -19,9 +19,10 @@ class AdvertWatch:
         self._heard = time.monotonic()
         self._event.set()
 
-    def forget(self) -> None:
-        """Drop the last advert; it is from before the link that just ended."""
-        self._heard = float("-inf")
+    def forget(self, since: float) -> None:
+        """Drop the last advert unless it came after `since`, when the ended link started (no adverts while connected)."""
+        if self._heard <= since:
+            self._heard = float("-inf")
 
     async def current(self) -> bool:
         """True once an advert at most ADVERT_GAP_MAX_SECONDS old exists, waiting briefly for one."""
