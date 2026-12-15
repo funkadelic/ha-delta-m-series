@@ -47,6 +47,8 @@ class InverterData:
     pv_power: int | None
     status_code: int | None
     error_code: int | None
+    pv3_voltage: int | None = None  # M8 only: the M4 is never asked
+    pv3_current: float | None = None
 
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]

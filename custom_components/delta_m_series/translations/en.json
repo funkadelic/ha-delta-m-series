@@ -30,6 +30,8 @@
       "pv1_current": {"name": "PV1 current"},
       "pv2_voltage": {"name": "PV2 voltage"},
       "pv2_current": {"name": "PV2 current"},
+      "pv3_voltage": {"name": "PV3 voltage"},
+      "pv3_current": {"name": "PV3 current"},
       "status_code": {"name": "Status code"},
       "error_code": {"name": "Error code"}
     }

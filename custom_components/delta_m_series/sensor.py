@@ -16,7 +16,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CODE_KEYS, CONF_MODEL, DOMAIN
+from .const import CODE_KEYS, CONF_MODEL, DOMAIN, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 
 PARALLEL_UPDATES = 0
@@ -81,7 +81,7 @@ DESCRIPTIONS = (
             state_class=SensorStateClass.MEASUREMENT,
             native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         )
-        for string in (1, 2)
+        for string in (1, 2, 3)
     ),
     *(
         SensorEntityDescription(
@@ -92,7 +92,7 @@ DESCRIPTIONS = (
             native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
             suggested_display_precision=1,
         )
-        for string in (1, 2)
+        for string in (1, 2, 3)
     ),
     # Nobody knows what the numbers mean, so they show raw.
     *(SensorEntityDescription(key=key, translation_key=key, entity_category=EntityCategory.DIAGNOSTIC) for key in CODE_KEYS),
@@ -103,7 +103,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DeltaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add the inverter's sensors."""
-    async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS)
+    keys = MODEL_KEYS[entry.data[CONF_MODEL]]
+    async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS if description.key in keys)
 
 
 class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):

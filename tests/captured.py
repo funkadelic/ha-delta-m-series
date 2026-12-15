@@ -111,3 +111,40 @@ M4_NIGHT_REPLIES = {
     "ac_current": "02 15 01 02 33 03 f9 0e 03",
     "ac_frequency": "02 15 01 02 33 02 38 ce 03",
 }
+
+# A synthetic M8 with the same last four serial digits as the M4, and its midday replies.
+M8_SERIAL = "O831234567890"
+M8_REPLIES = {
+    "serial_number": ack_frame("serial_number", b"     " + M8_SERIAL.encode()),
+    "lifetime_energy": ack_frame("lifetime_energy", (59315789).to_bytes(8, "big")),
+    "today_energy": ack_frame("today_energy", (4538).to_bytes(4, "big")),
+    "ac_power": number_frame("ac_power", 2767),
+    "ac_voltage": number_frame("ac_voltage", 245),
+    "ac_current": number_frame("ac_current", 113),
+    "ac_frequency": number_frame("ac_frequency", 6004),
+    "pv1_voltage": number_frame("pv1_voltage", 373),
+    "pv1_current": number_frame("pv1_current", 29),
+    "pv2_voltage": number_frame("pv2_voltage", 188),
+    "pv2_current": number_frame("pv2_current", 62),
+    "pv3_voltage": number_frame("pv3_voltage", 335),
+    "pv3_current": number_frame("pv3_current", 13),
+    "pv_power": number_frame("pv_power", 2662),
+    **CODE_REPLIES,
+}
+M8_STATES = {
+    "lifetime_energy": "59315789",
+    "today_energy": "4538",
+    "ac_power": "2767",
+    "ac_voltage": "245",
+    "ac_current": "11.3",
+    "ac_frequency": "60.04",
+    "pv1_voltage": "373",
+    "pv1_current": "2.9",
+    "pv2_voltage": "188",
+    "pv2_current": "6.2",
+    "pv3_voltage": "335",
+    "pv3_current": "1.3",
+    "pv_power": "2662",
+    "status_code": "0",
+    "error_code": "0",
+}

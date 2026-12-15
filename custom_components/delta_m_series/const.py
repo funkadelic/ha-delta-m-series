@@ -26,9 +26,12 @@ NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single 
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
 PV_KEYS: Final = ("pv1_voltage", "pv1_current", "pv2_voltage", "pv2_current")
+PV3_KEYS: Final = ("pv3_voltage", "pv3_current")  # an M4 has no third string and answers these with noise
 CODE_KEYS: Final = ("status_code", "error_code")
-_ALL_KEYS: Final = (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS)
-MODEL_KEYS: Final = {"M4-TL-US": _ALL_KEYS, "M8-TL-US": _ALL_KEYS}  # per model, in read order
+MODEL_KEYS: Final = {  # per model, in read order
+    "M4-TL-US": (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS),
+    "M8-TL-US": (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS),
+}
 
 # Lifetime energy bounds, keyed on the advertised model.
 RATED_WATTS: Final = {"M4-TL-US": 4000, "M8-TL-US": 8000}
@@ -36,4 +39,4 @@ LIFETIME_RATE_MARGIN: Final = 1.25  # headroom over rated power for clock and ra
 LIFETIME_SLACK_WH: Final = 100  # absorbs poll jitter when two reads are close together
 RESTART_RISE_HOURS: Final = 30 * 24  # most rated-power hours a first reading after a restart may rise above the stored one
 # Blank at night. PV power is left out: it keeps answering with a real 0 W all night.
-LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency", *PV_KEYS)
+LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency", *PV_KEYS, *PV3_KEYS)
