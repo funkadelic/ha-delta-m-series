@@ -24,6 +24,7 @@ NIGHT_POLL_SECONDS: Final = 1800  # the same with the sun down; today's midnight
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
 
 FIRMWARE_KEYS: Final = ("firmware_system", "firmware_power", "firmware_safety")
+FIRMWARE_PLACEHOLDER: Final = "1.1.0"  # power and safety answer this while the inverter wakes up
 
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")

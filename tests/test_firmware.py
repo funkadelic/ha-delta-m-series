@@ -12,9 +12,9 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS
-from custom_components.delta_m_series.firmware import firmware_line
+from custom_components.delta_m_series.firmware import firmware_line, replaces
 
-from .captured import SERIAL, ack_frame
+from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, M4_PV_NIGHT_REPLIES, M4_PV_REPLIES, SERIAL, ack_frame, nak_frame
 from .conftest import TITLE, FakeInverter, poll, setup_entry, state_of
 
 FULL = "3.2.3 (power 1.6.3, safety 1.6.1)"
@@ -91,3 +91,65 @@ def test_line_is_complete_or_the_system_version() -> None:
     assert firmware_line("3.2.3", None, "1.6.1") == "3.2.3"
     assert firmware_line("3.2.3", "1.6.3", None) == "3.2.3"
     assert firmware_line(None, "1.6.3", "1.6.1") is None
+
+
+def wake_up(inverter: FakeInverter, power: tuple[int, ...], safety: tuple[int, ...]) -> None:
+    """The inverter answers in full by day, reporting these power and safety versions."""
+    inverter.replies.update(M4_DAY_REPLIES | M4_PV_REPLIES)
+    inverter.replies["firmware_power"] = ack_frame("firmware_power", bytes(power))
+    inverter.replies["firmware_safety"] = ack_frame("firmware_safety", bytes(safety))
+
+
+def go_to_sleep(inverter: FakeInverter) -> None:
+    """Everything but the system version answers a NAK, as at night."""
+    inverter.replies.update(M4_NIGHT_REPLIES | M4_PV_NIGHT_REPLIES)
+    inverter.replies["firmware_power"] = nak_frame("firmware_power")
+    inverter.replies["firmware_safety"] = nak_frame("firmware_safety")
+
+
+async def test_versions_fill_in_as_the_inverter_wakes(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """The wake-up stand-in is not a version; only the real ones complete the line."""
+    go_to_sleep(fake_inverter)
+    entry = await setup_entry(hass)
+    assert shown(hass, entry) == "3.2.3"
+
+    wake_up(fake_inverter, (1, 1, 0), (1, 1, 0))
+    await poll(hass, freezer)
+    assert shown(hass, entry) == "3.2.3"
+
+    wake_up(fake_inverter, (1, 6, 3), (1, 6, 1))
+    await poll(hass, freezer)
+    assert shown(hass, entry) == FULL
+    await poll(hass, freezer)
+    assert len(fake_inverter.connections) == 1
+    assert asked(fake_inverter.connections[0]) == {"firmware_system": 1, "firmware_power": 3, "firmware_safety": 3}
+
+
+async def test_night_restart_keeps_the_complete_line(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """A restart while the inverter sleeps asks again, but the stored complete line stays."""
+    entry = await setup_entry(hass)
+    assert shown(hass, entry) == FULL
+    go_to_sleep(fake_inverter)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert asked(fake_inverter.connections[1]) == {key: 1 for key in FIRMWARE_KEYS}
+    assert shown(hass, entry) == FULL
+
+
+@pytest.mark.parametrize(
+    ("new", "stored", "expected"),
+    [
+        (None, None, False),
+        (None, FULL, False),
+        ("3.2.3", None, True),
+        ("3.2.4", "3.2.3", True),
+        (FULL, "3.2.3", True),
+        (FULL, FULL, False),
+        ("3.2.4 (power 1.6.3, safety 1.6.1)", FULL, True),
+        ("3.2.4", FULL, False),
+    ],
+)
+def test_a_partial_line_never_replaces_a_complete_one(new: str | None, stored: str | None, expected: bool) -> None:
+    assert replaces(new, stored) is expected

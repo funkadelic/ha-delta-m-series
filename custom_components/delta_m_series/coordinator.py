@@ -18,6 +18,7 @@ from .const import (
     CONF_MODEL,
     DOMAIN,
     FIRMWARE_KEYS,
+    FIRMWARE_PLACEHOLDER,
     LIVE_KEYS,
     MODEL_KEYS,
     NAK_BACKOFF_COUNT,
@@ -26,7 +27,7 @@ from .const import (
     RATED_WATTS,
     SLOW_POLL_SECONDS,
 )
-from .firmware import firmware_line
+from .firmware import firmware_line, replaces
 from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
 
@@ -130,7 +131,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             _LOGGER.debug("Firmware read from %s failed: %s", self.name, err)
             return
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
-        self._firmware.update((key, value) for key, value in answers.items() if value)
+        self._firmware.update((key, value) for key, value in answers.items() if value and value != FIRMWARE_PLACEHOLDER)
         self.publish_firmware()
 
     def publish_firmware(self) -> None:
@@ -138,5 +139,5 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         line = firmware_line(*(self._firmware.get(key) for key in FIRMWARE_KEYS))
         registry = dr.async_get(self.hass)
         device = registry.async_get_device_by_identifier((DOMAIN, self.client.serial), self.config_entry.entry_id)
-        if device is not None and line is not None:
+        if device is not None and replaces(line, device.sw_version):
             registry.async_update_device(device.id, sw_version=line)
