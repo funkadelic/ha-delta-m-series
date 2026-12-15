@@ -107,15 +107,15 @@ def test_default_probes_are_the_three_headline_reads(monkeypatch: pytest.MonkeyP
     assert [r.key for r in hold.PROBES] == ["lifetime_energy", "today_energy", "ac_power"]
 
 
-def test_script_has_one_write_and_it_sends_an_allowlisted_request() -> None:
-    """Any second write, or a payload other than read.request, could change inverter settings."""
-    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+def test_scripts_have_one_write_and_it_sends_an_allowlisted_request() -> None:
+    """Any second write in any PC script, or a payload other than read.request, could change inverter settings."""
     writes = [
-        ast.unparse(node)
-        for node in ast.walk(tree)
+        (path.name, ast.unparse(node))
+        for path in sorted((REPO_ROOT / "scripts").glob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "write_gatt_char"
     ]
-    assert writes == ["client.write_gatt_char(WRITE_UUID, read.request, response=False)"]
+    assert writes == [(SCRIPT.name, "client.write_gatt_char(WRITE_UUID, read.request, response=False)")]
 
 
 def test_script_imports_only_allowlist_names_from_protocol() -> None:
