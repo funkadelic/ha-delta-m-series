@@ -16,7 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series.client import BY_KEY
-from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS, MODEL_KEYS
+from custom_components.delta_m_series.const import DOMAIN, EVENT_LOG_KEYS, FIRMWARE_KEYS, MODEL_KEYS
 
 from .captured import SERIAL, ack_frame
 from .conftest import ADDRESS, KEY, MODEL, FakeInverter, inject_advert, poll, setup_entry, state_of
@@ -55,7 +55,7 @@ async def test_day_readings_reach_home_assistant(
     assert len(fake_inverter.connections) == 1
     writes = fake_inverter.connections[0]
     assert writes[0] == BY_KEY["serial_number"].request
-    assert len(writes) == 1 + len(FIRMWARE_KEYS) + 3 * len(MODEL_KEYS[MODEL])
+    assert len(writes) == 1 + len(FIRMWARE_KEYS) + len(EVENT_LOG_KEYS) + 3 * len(MODEL_KEYS[MODEL])
     assert fake_inverter.connect_addresses == [ADDRESS]
     assert fake_inverter.max_attempts == [2]
     assert fake_inverter.retry_addresses == [ADDRESS]

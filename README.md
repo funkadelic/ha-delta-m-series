@@ -25,7 +25,22 @@ At night the inverter stops answering for the AC and PV string sensors, so they 
 
 ### Event log
 
-The inverter keeps its last 20 events, the same list M Professional shows as System Log. To see them, open the inverter's device page and choose Download diagnostics. The events are read only when you download the file. Times come from the inverter's own clock. An event the integration can't name yet shows its raw bytes and no name.
+The inverter keeps its last 20 events, the same list M Professional shows as System Log. The Last event sensor shows when the newest one happened, and its `events` attribute holds the whole list. Home Assistant reads the log once an hour, so a new event can take that long to appear. The times come from the inverter's own clock, read as Home Assistant's time zone.
+
+To show the list as a table, add a Markdown card to a dashboard. Replace the entity name with your own:
+
+```yaml
+type: markdown
+title: Inverter events
+content: |-
+  | Time | Event | Change |
+  |---|---|---|
+  {% for e in state_attr('sensor.m4_tl_us_7890_last_event', 'events') or [] -%}
+  | {{ e.time | replace('T', ' ') }} | {{ e.event or e.raw }} | {{ e.change or 'unknown' }} |
+  {% endfor %}
+```
+
+An event the integration can't name yet shows its raw bytes instead. Download diagnostics on the inverter's device page reads the log right away and includes the raw bytes of every event.
 
 ## Development
 

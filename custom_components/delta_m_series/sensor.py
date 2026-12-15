@@ -1,5 +1,6 @@
 """Sensors for one Delta M-series inverter."""
 
+from datetime import datetime
 from typing import Any, override
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription, SensorStateClass
@@ -15,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import CODE_KEYS, CONF_MODEL, DOMAIN, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
@@ -98,6 +100,13 @@ DESCRIPTIONS = (
     *(SensorEntityDescription(key=key, translation_key=key, entity_category=EntityCategory.DIAGNOSTIC) for key in CODE_KEYS),
 )
 
+LAST_EVENT = SensorEntityDescription(
+    key="last_event",
+    translation_key="last_event",
+    device_class=SensorDeviceClass.TIMESTAMP,
+    entity_category=EntityCategory.DIAGNOSTIC,
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: DeltaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
@@ -105,6 +114,7 @@ async def async_setup_entry(
     """Add the inverter's sensors."""
     keys = MODEL_KEYS[entry.data[CONF_MODEL]]
     async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS if description.key in keys)
+    async_add_entities([LastEventSensor(entry.runtime_data, LAST_EVENT)])
 
 
 class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
@@ -153,3 +163,27 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
             # Counters are cumulative: keep the last good value through failed polls.
             return super().available or self.native_value is not None
         return super().available and self.native_value is not None
+
+
+class LastEventSensor(DeltaSensor):
+    """When the newest event log entry happened, with the whole log as an attribute."""
+
+    _unrecorded_attributes = frozenset({"events"})
+
+    @property
+    @override
+    def native_value(self) -> datetime | None:
+        if not self.coordinator.events:
+            return None
+        # The inverter's clock has no time zone; assume Home Assistant's.
+        return datetime.fromisoformat(self.coordinator.events[0]["time"]).replace(tzinfo=dt_util.get_default_time_zone())
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"events": self.coordinator.events or []}
+
+    @property
+    @override
+    def available(self) -> bool:
+        return self.coordinator.events is not None  # the last log read stays true through failed polls

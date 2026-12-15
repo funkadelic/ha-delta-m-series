@@ -1,20 +1,18 @@
 """Diagnostics download: the event log, read from the inverter on request."""
 
 import logging
-from typing import Any, Final
+from typing import Any
 
 from bleak.exc import BleakError
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_MODEL
+from .const import CONF_MODEL, EVENT_LOG_KEYS
 from .coordinator import DeltaConfigEntry
 from .event_log import decode_log
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
-
-EVENT_LOG_KEYS: Final = ("event_log_1", "event_log_2")
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: DeltaConfigEntry) -> dict[str, Any]:

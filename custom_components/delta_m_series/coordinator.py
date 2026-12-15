@@ -3,6 +3,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
@@ -17,6 +18,8 @@ from .client import DeltaClient
 from .const import (
     CONF_MODEL,
     DOMAIN,
+    EVENT_LOG_KEYS,
+    EVENT_LOG_SECONDS,
     FIRMWARE_KEYS,
     FIRMWARE_PLACEHOLDER,
     FIRMWARE_RETRY_SECONDS,
@@ -28,6 +31,7 @@ from .const import (
     RATED_WATTS,
     SLOW_POLL_SECONDS,
 )
+from .event_log import decode_log
 from .firmware import firmware_line, replaces
 from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
@@ -80,6 +84,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
+        self.events: list[dict[str, Any]] | None = None  # the event log, newest first; None until it is read
+        self._events_due: datetime | None = None
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
@@ -117,6 +123,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         values["today_energy"] = self._today.check(values["today_energy"])
         data = InverterData(**values)
         await self._read_firmware()
+        await self._read_events()
         return data
 
     async def _read_firmware(self) -> None:
@@ -139,6 +146,20 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
         self._firmware.update((key, value) for key, value in answers.items() if value and value != FIRMWARE_PLACEHOLDER)
         self.publish_firmware()
+
+    async def _read_events(self) -> None:
+        """Refresh the event log once an hour on a live link; a failure never fails the poll."""
+        if self.client.link_down or (self._events_due is not None and dt_util.utcnow() < self._events_due):
+            return
+        self._events_due = dt_util.utcnow() + timedelta(seconds=EVENT_LOG_SECONDS)
+        try:
+            answers = await self.client.async_read(EVENT_LOG_KEYS)
+        except Exception as err:
+            _LOGGER.debug("Event log read from %s failed: %s", self.name, err)
+            return
+        if answers[EVENT_LOG_KEYS[0]]:  # without the newest half, the last list is the better one
+            entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key] or b"")]
+            self.events = [entry for entry in entries if entry["time"] is not None]
 
     def publish_firmware(self) -> None:
         """Put the firmware line on the device page, once the device exists."""
