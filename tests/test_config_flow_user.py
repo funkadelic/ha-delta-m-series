@@ -12,8 +12,19 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN
 
-from .captured import SERIAL
-from .conftest import ADDRESS, KEY, MODEL, NEW_ADDRESS, TITLE, FakeInverter, inject_advert, setup_entry
+from .captured import M8_SERIAL, SERIAL
+from .conftest import (
+    ADDRESS,
+    KEY,
+    M8_ADDRESS,
+    M8_MODEL,
+    MODEL,
+    NEW_ADDRESS,
+    TITLE,
+    FakeInverter,
+    inject_advert,
+    setup_entry,
+)
 
 M8_NAME = "M8-TL-US  SN: 7890"
 
@@ -49,6 +60,25 @@ async def test_dismissed_inverter_can_be_added(hass: HomeAssistant, fake_inverte
     (entry,) = hass.config_entries.async_entries(DOMAIN)
     assert entry.state is ConfigEntryState.LOADED
     assert entry.unique_id == SERIAL
+
+
+@pytest.mark.parametrize(
+    ("key", "model", "address", "serial"), [(KEY, MODEL, ADDRESS, SERIAL), ("M8-7890", M8_MODEL, M8_ADDRESS, M8_SERIAL)]
+)
+async def test_either_of_two_inverters_can_be_picked(
+    hass: HomeAssistant, fake_inverter: FakeInverter, fake_m8: FakeInverter, key: str, model: str, address: str, serial: str
+) -> None:
+    """An M4 and an M8 with equal last four digits are both offered, and the pick adds only that one."""
+    inject_advert(hass)
+    inject_advert(hass, M8_ADDRESS, M8_NAME)
+    form = await start_user_flow(hass)
+    assert choices(form) == {KEY: TITLE, "M8-7890": "M8-TL-US 7890"}
+
+    result = await hass.config_entries.flow.async_configure(form["flow_id"], {CONF_KEY: key})
+    assert result["data"] == {CONF_ADDRESS: address, CONF_KEY: key, CONF_MODEL: model}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    assert (entry.state, entry.unique_id) == (ConfigEntryState.LOADED, serial)
 
 
 async def test_ignored_inverter_can_be_added(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:

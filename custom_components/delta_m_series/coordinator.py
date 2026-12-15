@@ -100,7 +100,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         seconds = self._asleep_seconds() if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
-            _LOGGER.debug("Polling every %s s", seconds)
+            _LOGGER.debug("Polling %s every %s s", self.name, seconds)
         last = self.data_or_none
         # Not night yet: a stray NAK must not blank the live readings.
         if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
