@@ -14,19 +14,19 @@ body:
     id: system-firmware
     attributes:
       label: System firmware version
-      description: "Shown in the M Professional app."
+      description: "Shown on the inverter's device page in Home Assistant and in the M Professional app."
 
   - type: input
     id: power-firmware
     attributes:
       label: Power firmware version
-      description: "Shown in the M Professional app."
+      description: "Shown on the inverter's device page in Home Assistant and in the M Professional app."
 
   - type: input
     id: safety-firmware
     attributes:
       label: Safety firmware version
-      description: "Shown in the M Professional app."
+      description: "Shown on the inverter's device page in Home Assistant and in the M Professional app."
 
   - type: input
     id: integration-version
