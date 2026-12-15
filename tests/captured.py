@@ -188,7 +188,7 @@ EVENT_LOG_REPLIES = {
     "event_log_2": ack_frame("event_log_2", b"".join(_LOG_ENTRIES[10:])),
 }
 
-# Captured data bytes, with a synthetic ZigBee network ID.
+# Captured data bytes, with a synthetic ZigBee PAN ID.
 EXTRA_REPLIES = {
     "zigbee_status": "02 06 01 06 00 65 00 00 00 10 c1 a8 03",
     "zigbee_signal": "02 06 01 03 00 68 33 52 37 03",

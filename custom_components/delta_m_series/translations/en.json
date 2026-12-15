@@ -37,7 +37,7 @@
       "last_event": {"name": "Last event"},
       "zigbee_status": {"name": "ZigBee status", "state": {"connected": "Connected"}},
       "zigbee_signal": {"name": "ZigBee signal"},
-      "zigbee_pan_id": {"name": "ZigBee network ID"}
+      "zigbee_pan_id": {"name": "ZigBee PAN ID"}
     }
   }
 }
