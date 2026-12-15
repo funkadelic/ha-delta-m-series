@@ -158,6 +158,19 @@ async def test_serial_first_old_client_callback_ignored(
     assert len(fake_inverter.clients) == 2
 
 
+async def test_late_disconnect_of_an_earlier_attempt_keeps_the_live_link(
+    hass: HomeAssistant, fake_inverter: FakeInverter, link: DeltaClient
+) -> None:
+    """A retried connect reuses the client object, so the first attempt's late callback names the live link."""
+    await link.async_read(POLL_KEYS)
+    live = fake_inverter.clients[0]
+    assert live._disconnected is not None
+    live._disconnected(live)
+    assert not link.link_down
+    await link.async_read(POLL_KEYS)
+    assert len(fake_inverter.clients) == 1
+
+
 async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeInverter, link: DeltaClient) -> None:
     """Padding must not reject the right inverter; one changed character must reject the wrong one."""
     link.serial = SERIAL

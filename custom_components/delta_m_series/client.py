@@ -161,6 +161,8 @@ class DeltaClient:
             pending.set_result(frame)
 
     def _on_disconnect(self, up: list[float], client: BleakClientWithServiceCache) -> None:
+        if client.is_connected:
+            return  # late, from an earlier attempt: a retried connect reuses the client object
         self.adverts.forget(up[0])
         if client is self._client:
             self._client = None
