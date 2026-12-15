@@ -10,7 +10,14 @@ updates:
     # proposed. Security updates bypass this.
     cooldown:
       default-days: 5
+    # Patches get their own group because a pull request of only patches merges
+    # itself once the required checks pass.
     groups:
+      actions-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
       actions:
         patterns:
           - "*"
@@ -27,15 +34,18 @@ updates:
     cooldown:
       default-days: 5
       semver-major-days: 14
-    # One PR for minor and patch bumps, so the test tools move together. Majors
-    # still arrive one PR each.
+    # One PR for patch bumps and one for minor; majors still arrive one PR each.
     groups:
+      pip-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "patch"
       pip:
         patterns:
           - "*"
         update-types:
           - "minor"
-          - "patch"
     commit-message:
       prefix: "chore"
     labels:
