@@ -10,7 +10,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class LifetimeGuard:
-    """Accepts a lifetime reading only inside what the inverter could have produced since the last accepted one."""
+    """Accepts a lifetime reading the inverter could have produced since the last one, or a confirmed jump after a restart."""
 
     def __init__(self, rated_watts: int) -> None:
         self._rated_watts = rated_watts
@@ -18,6 +18,7 @@ class LifetimeGuard:
         self._at: datetime | None = None
         self._rejecting = False
         self._over: tuple[int, datetime] | None = None
+        self._over_start = 0
         self._over_count = 0
 
     def seed(self, value: int) -> None:
@@ -50,13 +51,18 @@ class LifetimeGuard:
         return start + self._rated_watts * LIFETIME_RATE_MARGIN * hours + LIFETIME_SLACK_WH
 
     def _confirmed(self, value: int, low: int, now: datetime) -> bool:
-        """Count out-of-range first readings that agree; without this a long outage would freeze the counter for good."""
+        """Believe first readings above the limit once enough agree and the counter has moved; a stuck value never does."""
         if self._at is not None or value < low:
             self._over, self._over_count = None, 0
             return False
         agrees = self._over is not None and self._over[0] <= value <= self._reachable(*self._over, now)
-        self._over, self._over_count = (value, now), self._over_count + 1 if agrees else 1
-        return self._over_count >= RESTART_CONFIRM_READS
+        if not agrees:
+            self._over_start, self._over_count = value, 0
+        self._over, self._over_count = (value, now), self._over_count + 1
+        if self._over_count < RESTART_CONFIRM_READS or value == self._over_start:
+            return False
+        _LOGGER.warning("Accepting lifetime energy reading %s Wh after %s readings that agree", value, self._over_count)
+        return True
 
 
 class TodayGuard:

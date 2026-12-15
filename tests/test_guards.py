@@ -85,7 +85,7 @@ def test_restart_limit_ignores_time() -> None:
     assert guard.check(2000, at(48)) == 2000
 
 
-def test_restart_over_the_limit_recovers_once_readings_agree() -> None:
+def test_restart_over_the_limit_recovers_once_readings_agree(caplog: pytest.LogCaptureFixture) -> None:
     """After a very long outage the counter must catch up instead of staying frozen."""
     guard = LifetimeGuard(4000)
     guard.seed(1000)
@@ -93,7 +93,33 @@ def test_restart_over_the_limit_recovers_once_readings_agree() -> None:
         assert guard.check(5000000 + n, at(n / 120)) == 1000
     assert guard.check(None, at(0.1)) == 1000
     assert guard.check(5000100, at(0.1)) == 5000100
+    assert len(warnings_of(caplog)) == 2
+    assert "Accepting lifetime energy reading 5000100" in warnings_of(caplog)[1]
     assert guard.check(9000000, at(0.1)) == 5000100
+
+
+def test_restart_recovers_at_the_night_poll_rate() -> None:
+    """Readings half an hour apart rise far more than 100 Wh and must still count as agreeing."""
+    guard = LifetimeGuard(4000)
+    guard.seed(1000)
+    results = [guard.check(5000000 + 2000 * n, at(n / 2)) for n in range(RESTART_CONFIRM_READS)]
+    assert results == [1000] * (RESTART_CONFIRM_READS - 1) + [5000000 + 2000 * (RESTART_CONFIRM_READS - 1)]
+
+
+def test_stuck_reading_is_not_believed_until_it_moves() -> None:
+    """A wrong value repeated by the inverter would otherwise freeze the counter above every real reading."""
+    guard = LifetimeGuard(4000)
+    guard.seed(1000)
+    for n in range(RESTART_CONFIRM_READS * 3):
+        assert guard.check(5000000, at(n / 120)) == 1000
+    assert guard.check(5000001, at(1)) == 5000001
+
+
+def test_confirmation_ends_with_the_first_accepted_reading() -> None:
+    """Once a reading is accepted the time since it sets the limit, so repeats must not get around it."""
+    guard = accepted(4000, 1000)
+    for n in range(RESTART_CONFIRM_READS * 2):
+        assert guard.check(9000000 + n, NOON) == 1000
 
 
 @pytest.mark.parametrize("odd", [0, 999, 4000000, 9000000])
@@ -101,7 +127,8 @@ def test_restart_confirmation_starts_over_when_readings_disagree(odd: int) -> No
     """Scattered bad readings must never add up to a confirmation, and a reading below the stored one never shows."""
     guard = LifetimeGuard(4000)
     guard.seed(1000)
-    for reading in [5000000] * (RESTART_CONFIRM_READS - 1) + [odd] + [5000000] * (RESTART_CONFIRM_READS - 1):
+    rising = [5000000 + n for n in range(RESTART_CONFIRM_READS - 1)]
+    for reading in [*rising, odd, *rising]:
         assert guard.check(reading, NOON) == 1000
 
 
@@ -109,8 +136,8 @@ def test_readings_below_the_stored_value_are_never_confirmed() -> None:
     """Home Assistant would count a drop as a meter reset."""
     guard = LifetimeGuard(4000)
     guard.seed(1000)
-    for _ in range(RESTART_CONFIRM_READS * 2):
-        assert guard.check(999, NOON) == 1000
+    for n in range(RESTART_CONFIRM_READS * 2):
+        assert guard.check(900 + n, NOON) == 1000
 
 
 def test_new_entry_takes_any_positive_first_reading() -> None:
