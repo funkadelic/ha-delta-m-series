@@ -58,7 +58,7 @@ def fake_inverter(freezer: FrozenDateTimeFactory, enable_bluetooth: None) -> Gen
     # HA forgets unlisted devices every 300 s, which would race a 300 s poll.
     heard = [generate_ble_device(address=address, name=NAME) for address in (ADDRESS, NEW_ADDRESS, M8_ADDRESS)]
     with (
-        patch("custom_components.delta_m_series.client.establish_connection", inverter.establish),
+        patch("custom_components.delta_m_series.connect.establish_connection", inverter.establish),
         patch_all_discovered_devices(heard),
     ):
         yield inverter
@@ -95,7 +95,7 @@ def fake_m8(fake_inverter: FakeInverter) -> FakeInverter:
         target = m8 if device.address == M8_ADDRESS else fake_inverter
         return await target.establish(client_class, device, *args, **kwargs)
 
-    with patch("custom_components.delta_m_series.client.establish_connection", establish):
+    with patch("custom_components.delta_m_series.connect.establish_connection", establish):
         yield m8
 
 

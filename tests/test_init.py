@@ -145,7 +145,7 @@ async def test_unload_ends_a_retry_the_advert_timer_started(
             raise
         raise BleakError("released")
 
-    with patch("custom_components.delta_m_series.client.establish_connection", hang):
+    with patch("custom_components.delta_m_series.connect.establish_connection", hang):
         freezer.tick(timedelta(seconds=11))
         inject_advert(hass)
         async_fire_time_changed(hass)
