@@ -23,6 +23,8 @@ SLOW_POLL_SECONDS: Final = 300  # once AC power stops answering, which frees the
 NIGHT_POLL_SECONDS: Final = 1800  # the same with the sun down; today's midnight reset then shows within an hour
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
 
+FIRMWARE_KEYS: Final = ("firmware_system", "firmware_power", "firmware_safety")
+
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
 PV_KEYS: Final = ("pv1_voltage", "pv1_current", "pv2_voltage", "pv2_current")

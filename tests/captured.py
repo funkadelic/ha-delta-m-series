@@ -60,6 +60,13 @@ def nak_frame(key: str) -> str:
     return _frame(key, 0x15, b"")
 
 
+# System version 3.2.3 as captured; power 1.6.3 and safety 1.6.1.
+FIRMWARE_REPLIES = {
+    "firmware_system": "02 06 01 05 78 05 03 02 03 81 18 03",
+    "firmware_power": ack_frame("firmware_power", bytes((1, 6, 3))),
+    "firmware_safety": ack_frame("firmware_safety", bytes((1, 6, 1))),
+}
+
 SERIAL = "OAG1234567890"
 SERIAL_REPLY = ack_frame("serial_number", b"     " + SERIAL.encode())
 

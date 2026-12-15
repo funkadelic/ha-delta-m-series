@@ -54,6 +54,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
     # Upgrade before entities exist, so none is keyed on the interim key.
     hass.config_entries.async_update_entry(entry, unique_id=client.serial)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    coordinator.publish_firmware()  # the first read came before the device existed
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> None:

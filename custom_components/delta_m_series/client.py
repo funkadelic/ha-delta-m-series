@@ -48,6 +48,7 @@ class DeltaClient:
         self._reading: asyncio.Task[Any] | None = None  # the read a stop may cancel
         self._stopped = False
         self.adverts = AdvertWatch()
+        self.link_count = 0  # verified links so far; a change means a new connection
 
     @property
     def link_down(self) -> bool:
@@ -145,6 +146,7 @@ class DeltaClient:
             (time.monotonic() - connected) * 1000,
         )
         self._client = client
+        self.link_count += 1
         self.serial = serial
         return client
 

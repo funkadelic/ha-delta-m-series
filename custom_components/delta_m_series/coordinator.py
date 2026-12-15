@@ -9,13 +9,15 @@ from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsE
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import sun
+from homeassistant.helpers import device_registry as dr, sun
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
 from homeassistant.util import dt as dt_util
 
 from .client import DeltaClient
 from .const import (
     CONF_MODEL,
+    DOMAIN,
+    FIRMWARE_KEYS,
     LIVE_KEYS,
     MODEL_KEYS,
     NAK_BACKOFF_COUNT,
@@ -24,6 +26,7 @@ from .const import (
     RATED_WATTS,
     SLOW_POLL_SECONDS,
 )
+from .firmware import firmware_line
 from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
 
@@ -72,6 +75,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
+        self._firmware: dict[str, str] = {}  # versions answered on the current link
+        self._firmware_link = 0
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
@@ -107,4 +112,31 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             values.update((key, getattr(last, key)) for key in LIVE_KEYS)
         values["lifetime_energy"] = self._lifetime.check(values["lifetime_energy"], dt_util.utcnow())
         values["today_energy"] = self._today.check(values["today_energy"])
-        return InverterData(**values)
+        data = InverterData(**values)
+        await self._read_firmware()
+        return data
+
+    async def _read_firmware(self) -> None:
+        """Ask for the versions not answered on this link yet; a failure never fails the poll."""
+        if self.client.link_count != self._firmware_link:
+            self._firmware_link = self.client.link_count
+            self._firmware = {}
+        missing = [key for key in FIRMWARE_KEYS if key not in self._firmware]
+        if not missing:
+            return
+        try:
+            answers = await self.client.async_read(missing)
+        except (BleakError, ProtocolError, TimeoutError) as err:
+            _LOGGER.debug("Firmware read from %s failed: %s", self.name, err)
+            return
+        _LOGGER.debug("Firmware of %s: %s", self.name, answers)
+        self._firmware.update((key, value) for key, value in answers.items() if value)
+        self.publish_firmware()
+
+    def publish_firmware(self) -> None:
+        """Put the firmware line on the device page, once the device exists."""
+        line = firmware_line(*(self._firmware.get(key) for key in FIRMWARE_KEYS))
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device_by_identifier((DOMAIN, self.client.serial), self.config_entry.entry_id)
+        if device is not None and line is not None:
+            registry.async_update_device(device.id, sw_version=line)
