@@ -114,7 +114,7 @@ def test_readings_below_the_stored_value_are_never_confirmed() -> None:
 
 
 def test_new_entry_takes_any_positive_first_reading() -> None:
-    """With nothing stored there is nothing to compare with, but 0 would still read as a reset."""
+    """With nothing stored there is nothing to compare with, but Home Assistant would still count a 0 as a reset."""
     guard = LifetimeGuard(4000)
     assert guard.check(0, NOON) is None
     assert guard.check(26299280, NOON) == 26299280
