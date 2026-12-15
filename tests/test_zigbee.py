@@ -44,21 +44,52 @@ async def test_refused_value_is_unavailable(hass: HomeAssistant, fake_inverter: 
     assert shown(hass) == ["connected", STATE_UNAVAILABLE, "1234"]
 
 
-async def test_failed_read_clears_the_state_and_waits_an_hour(
+async def test_one_failed_read_keeps_the_values_and_retries_soon(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """A failed read drops the link, so it must not repeat every five minutes or cost the poll its readings."""
+    """A single dropped link must not blank the sensors for an hour."""
     await setup_entry(hass)
     fake_inverter.errors["zigbee_status"] = BleakError("boom")
     await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
-    assert shown(hass) == [STATE_UNAVAILABLE] * 3
+    assert shown(hass) == ["connected", "-51", "1234"]
     assert state_of(hass, "ac_power").state == "1003"
-    links = len(fake_inverter.connections)
 
     del fake_inverter.errors["zigbee_status"]
-    await poll(hass, freezer)
-    await poll(hass, freezer)
-    assert len(fake_inverter.connections) == links + 1
+    fake_inverter.replies["zigbee_status"] = ack_frame("zigbee_status", bytes(4))
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
+    assert shown(hass) == ["0x00", "-51", "1234"]
+
+
+async def test_second_failure_in_a_row_clears_the_values(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    await setup_entry(hass)
+    fake_inverter.errors["zigbee_status"] = BleakError("boom")
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
     assert shown(hass) == [STATE_UNAVAILABLE] * 3
+    assert state_of(hass, "ac_power").state == "1003"
+
+
+async def test_repeated_failure_stops_the_quick_retries(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Each failed read drops the link, so an inverter that never answers is not asked every five minutes."""
+    fake_inverter.errors["zigbee_status"] = BleakError("boom")
+    await setup_entry(hass)
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
+    assert reads(fake_inverter) == 2
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
+    assert reads(fake_inverter) == 2
+
+
+async def test_values_return_an_hour_after_repeated_failures(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    fake_inverter.errors["zigbee_status"] = BleakError("boom")
+    await setup_entry(hass)
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS)
+    assert shown(hass) == [STATE_UNAVAILABLE] * 3
+    del fake_inverter.errors["zigbee_status"]
     await poll(hass, freezer, seconds=EXTRA_RETRY_SECONDS)
     assert shown(hass) == ["connected", "-51", "1234"]

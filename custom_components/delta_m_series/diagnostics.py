@@ -60,7 +60,7 @@ async def _read(entry: DeltaConfigEntry, keys: Sequence[str]) -> tuple[dict[str,
     except (BleakError, TimeoutError, ProtocolError) as err:
         # The message can hold the address or serial, so it goes to the log only.
         _LOGGER.warning(
-            "Diagnostics read of %s from %s failed: %s", keys[0], entry.title, err or "the inverter did not answer in time"
+            "Diagnostics read of %s from %s failed: %s", keys[0], entry.title, str(err) or "the inverter did not answer in time"
         )
         return dict.fromkeys(keys), f"read failed ({type(err).__name__}), see the Home Assistant log"
     missing = [key for key in keys if answers[key] in (None, b"")]

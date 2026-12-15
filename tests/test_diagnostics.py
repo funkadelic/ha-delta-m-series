@@ -34,6 +34,8 @@ async def test_download_by_day(
     assert len(times) == 20
     assert times[0] == "2026-12-01T08:48:31"
     assert times == sorted(times, reverse=True)
+    assert SERIAL not in str(data)
+    assert ADDRESS not in str(data)
 
 
 async def test_download_holds_no_address_or_serial(
@@ -111,3 +113,13 @@ async def test_forgotten_advert_is_shown_as_none(
     with patch("homeassistant.components.bluetooth.async_last_service_info", return_value=None):
         data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
     assert data["last_advert"] is None
+
+
+async def test_timeout_is_named_in_the_log(
+    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A TimeoutError carries no message of its own."""
+    entry = await setup_entry(hass)
+    fake_inverter.errors["raw_0133"] = TimeoutError()
+    await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert "Diagnostics read of raw_0133 from M4-TL-US 7890 failed: the inverter did not answer in time" in caplog.text

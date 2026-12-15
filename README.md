@@ -18,7 +18,7 @@ Each inverter is its own device in Home Assistant, with these sensors:
 - AC power, AC voltage, AC current and AC frequency
 - PV power, plus PV voltage and PV current for each PV string (two on the M4-TL-US, three on the M8-TL-US)
 - Status code and Error code, shown as the raw numbers the inverter sends. We don't know yet what the numbers mean.
-- ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's. They update every 5 minutes.
+- ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's. They update every 5 minutes by day and about every 30 minutes at night.
 
 The device page shows the model, the serial number and the firmware versions. The power and safety versions appear once the inverter is awake.
 
