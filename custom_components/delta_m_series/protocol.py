@@ -22,7 +22,7 @@ class ProtocolError(Exception):
 
 
 class ValueNotAvailable(Exception):
-    """The inverter answered NAK: the value is not available now (night, asleep)."""
+    """The inverter answered NAK, or an ACK with no data: the value is not available now."""
 
 
 def _crc16(data: bytes, init: int) -> int:
@@ -121,15 +121,22 @@ def _parse_modbus(request: bytes, frame: bytes) -> bytes:
         raise ProtocolError(f"short modbus reply: {frame.hex(' ')}")
     if crc16_modbus(frame[:-2]).to_bytes(2, "little") != frame[-2:]:
         raise ProtocolError(f"modbus reply CRC mismatch: {frame.hex(' ')}")
-    if frame[1] & 0x80:
-        raise ProtocolError(f"modbus exception {frame[2]:#04x} for {request[2:4].hex()}")
+    if frame[1] == request[1] | 0x80:  # the inverter refuses a register it does not have
+        raise ValueNotAvailable(f"modbus exception {frame[2]:#04x} for {request[2:4].hex()}")
     if frame[:6] != request[:6] or len(frame) != 7 + frame[6] + 2:
         raise ProtocolError(f"modbus reply does not match request: {frame.hex(' ')}")
     return frame[7:-2]
 
 
 def _uint(data: bytes) -> int:
+    if not data:
+        raise ValueNotAvailable("reply carried no data")  # int.from_bytes(b"") would read as 0
     return int.from_bytes(data, "big")
+
+
+def _watts(data: bytes) -> int:
+    value = _uint(data)
+    return 0 if value & 0x8000 else value  # signed: the M8 answers ff ff (-1 W) at dusk
 
 
 def _tenths(data: bytes) -> float:
@@ -165,7 +172,7 @@ READS: tuple[Read, ...] = (
     Read("firmware_safety", _serial_request(0x7B, 0x05), _version),
     Read("lifetime_energy", _serial_request(0x19, 0x01), _uint),  # Wh
     Read("today_energy", _serial_request(0x15, 0x2D), _uint),  # Wh
-    Read("ac_power", _serial_request(0x33, 0x04), _uint),  # W
+    Read("ac_power", _serial_request(0x33, 0x04), _watts),  # W
     Read("ac_voltage", _serial_request(0x33, 0x01), _uint),  # V
     Read("ac_current", _serial_request(0x33, 0x03), _tenths),  # A
     Read("ac_frequency", _serial_request(0x33, 0x02), _hundredths),  # Hz
@@ -176,4 +183,6 @@ READS: tuple[Read, ...] = (
     Read("pv3_voltage", _serial_request(0x2C, 0x01), _uint),
     Read("pv3_current", _serial_request(0x2C, 0x02), _tenths),
     Read("pv_power", _modbus_request(0xB3B0), _uint),  # W
+    Read("status_code", _serial_request(0x01, 0x14), _uint),  # raw, meaning unknown
+    Read("error_code", _serial_request(0x0E, 0x28), _uint),  # raw, meaning unknown
 )

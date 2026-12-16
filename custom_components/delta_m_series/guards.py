@@ -4,19 +4,22 @@ import logging
 import math
 from datetime import datetime
 
-from .const import LIFETIME_RATE_MARGIN, LIFETIME_SLACK_WH, RESTART_RISE_HOURS
+from .const import LIFETIME_RATE_MARGIN, LIFETIME_SLACK_WH, RESTART_CONFIRM_READS, RESTART_RISE_HOURS
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class LifetimeGuard:
-    """Accepts a lifetime reading only inside what the inverter could have produced since the last accepted one."""
+    """Accepts a lifetime reading the inverter could have produced since the last one, or a confirmed jump after a restart."""
 
     def __init__(self, rated_watts: int) -> None:
         self._rated_watts = rated_watts
         self._value: int | None = None
         self._at: datetime | None = None
         self._rejecting = False
+        self._over: tuple[int, datetime] | None = None
+        self._over_start = 0
+        self._over_count = 0
 
     def seed(self, value: int) -> None:
         """Start from a stored value; no reading is accepted yet, so there is no time to count from."""
@@ -29,7 +32,7 @@ class LifetimeGuard:
         # HA reads a total_increasing drop as a meter reset; one bad read would add the whole counter as new energy.
         low = self._value if self._value is not None else 1
         high = self._high(low, now)
-        if low <= value <= high:
+        if low <= value <= high or self._confirmed(value, low, now):
             self._value, self._at, self._rejecting = value, now, False
             return value
         if not self._rejecting:
@@ -39,10 +42,27 @@ class LifetimeGuard:
 
     def _high(self, low: int, now: datetime) -> float:
         if self._at is not None:
-            hours = max((now - self._at).total_seconds() / 3600, 0)
-            return low + self._rated_watts * LIFETIME_RATE_MARGIN * hours + LIFETIME_SLACK_WH
+            return self._reachable(low, self._at, now)
         # Nothing accepted yet: a stored value gets the wide restart limit, a new entry has none.
         return low + self._rated_watts * RESTART_RISE_HOURS if self._value is not None else math.inf
+
+    def _reachable(self, start: int, since: datetime, now: datetime) -> float:
+        hours = max((now - since).total_seconds() / 3600, 0)
+        return start + self._rated_watts * LIFETIME_RATE_MARGIN * hours + LIFETIME_SLACK_WH
+
+    def _confirmed(self, value: int, low: int, now: datetime) -> bool:
+        """Believe first readings above the limit once enough agree and the counter has moved; a stuck value never does."""
+        if self._at is not None or value < low:
+            self._over, self._over_count = None, 0
+            return False
+        agrees = self._over is not None and self._over[0] <= value <= self._reachable(*self._over, now)
+        if not agrees:
+            self._over_start, self._over_count = value, 0
+        self._over, self._over_count = (value, now), self._over_count + 1
+        if self._over_count < RESTART_CONFIRM_READS or value == self._over_start:
+            return False
+        _LOGGER.warning("Accepting lifetime energy reading %s Wh after %s readings that agree", value, self._over_count)
+        return True
 
 
 class TodayGuard:

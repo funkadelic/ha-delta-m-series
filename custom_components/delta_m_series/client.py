@@ -11,15 +11,14 @@ from typing import Any
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
-from bleak_retry_connector import BleakClientWithServiceCache, BleakNotFoundError, establish_connection
-from homeassistant.components import bluetooth
+from bleak_retry_connector import BleakClientWithServiceCache
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 
 from .adverts import AdvertWatch
+from .connect import async_find_device, async_open_link
 from .const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
-    CONNECT_ATTEMPTS,
     CONNECT_BUDGET_SECONDS,
     READ_BUDGET_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
@@ -48,6 +47,7 @@ class DeltaClient:
         self._reading: asyncio.Task[Any] | None = None  # the read a stop may cancel
         self._stopped = False
         self.adverts = AdvertWatch()
+        self.link_count = 0  # verified links so far; a change means a new connection
 
     @property
     def link_down(self) -> bool:
@@ -100,30 +100,11 @@ class DeltaClient:
     async def _connected(self) -> BleakClientWithServiceCache:
         if self._client is not None and self._client.is_connected:
             return self._client
-        device = None
-        if await self.adverts.current():
-            device = bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True)
-        if device is None:
-            raise BleakNotFoundError(
-                bluetooth.async_address_reachability_diagnostics(
-                    self._hass, self._address, bluetooth.BluetoothReachabilityIntent.CONNECTION
-                )
-            )
+        device = await async_find_device(self._hass, self._address, self.adverts)
         _LOGGER.debug("Connecting to %s", self._address)
         async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
             started = time.monotonic()
-            client = await establish_connection(
-                BleakClientWithServiceCache,
-                device,
-                self._address,
-                disconnected_callback=self._on_disconnect,
-                max_attempts=CONNECT_ATTEMPTS,
-                # A retry may need a different proxy than the first attempt.
-                ble_device_callback=lambda: (
-                    bluetooth.async_ble_device_from_address(self._hass, self._address, connectable=True) or device
-                ),
-            )
-            connected = time.monotonic()
+            client, connected = await async_open_link(self._hass, device, self._address, self._on_disconnect)
             try:
                 # The inverter drops a link whose first request is not the serial read.
                 await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))
@@ -145,6 +126,7 @@ class DeltaClient:
             (time.monotonic() - connected) * 1000,
         )
         self._client = client
+        self.link_count += 1
         self.serial = serial
         return client
 
@@ -178,8 +160,10 @@ class DeltaClient:
         if frame is not None:
             pending.set_result(frame)
 
-    def _on_disconnect(self, client: BleakClientWithServiceCache) -> None:
-        self.adverts.forget()
+    def _on_disconnect(self, up: list[float], client: BleakClientWithServiceCache) -> None:
+        if client.is_connected:
+            return  # late, from an earlier attempt: a retried connect reuses the client object
+        self.adverts.forget(up[0])
         if client is self._client:
             self._client = None
         if client is self._requested and self._pending is not None and not self._pending.done():

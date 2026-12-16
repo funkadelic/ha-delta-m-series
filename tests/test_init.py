@@ -16,7 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.delta_m_series.client import BY_KEY
-from custom_components.delta_m_series.const import DOMAIN
+from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS, MODEL_KEYS
 
 from .captured import SERIAL, ack_frame
 from .conftest import ADDRESS, KEY, MODEL, FakeInverter, inject_advert, poll, setup_entry, state_of
@@ -55,7 +55,7 @@ async def test_day_readings_reach_home_assistant(
     assert len(fake_inverter.connections) == 1
     writes = fake_inverter.connections[0]
     assert writes[0] == BY_KEY["serial_number"].request
-    assert len(writes) == 1 + 3 * 6
+    assert len(writes) == 1 + len(FIRMWARE_KEYS) + 3 * len(MODEL_KEYS[MODEL])
     assert fake_inverter.connect_addresses == [ADDRESS]
     assert fake_inverter.max_attempts == [2]
     assert fake_inverter.retry_addresses == [ADDRESS]
@@ -145,7 +145,7 @@ async def test_unload_ends_a_retry_the_advert_timer_started(
             raise
         raise BleakError("released")
 
-    with patch("custom_components.delta_m_series.client.establish_connection", hang):
+    with patch("custom_components.delta_m_series.connect.establish_connection", hang):
         freezer.tick(timedelta(seconds=11))
         inject_advert(hass)
         async_fire_time_changed(hass)

@@ -4,6 +4,7 @@ from typing import Any, override
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription, SensorStateClass
 from homeassistant.const import (
+    EntityCategory,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfEnergy,
@@ -15,7 +16,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_MODEL, DOMAIN
+from .const import CODE_KEYS, CONF_MODEL, DOMAIN, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 
 PARALLEL_UPDATES = 0
@@ -65,6 +66,36 @@ DESCRIPTIONS = (
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         suggested_display_precision=2,
     ),
+    SensorEntityDescription(
+        key="pv_power",
+        translation_key="pv_power",
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfPower.WATT,
+    ),
+    *(
+        SensorEntityDescription(
+            key=f"pv{string}_voltage",
+            translation_key=f"pv{string}_voltage",
+            device_class=SensorDeviceClass.VOLTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        )
+        for string in (1, 2, 3)
+    ),
+    *(
+        SensorEntityDescription(
+            key=f"pv{string}_current",
+            translation_key=f"pv{string}_current",
+            device_class=SensorDeviceClass.CURRENT,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+            suggested_display_precision=1,
+        )
+        for string in (1, 2, 3)
+    ),
+    # Nobody knows what the numbers mean, so they show raw.
+    *(SensorEntityDescription(key=key, translation_key=key, entity_category=EntityCategory.DIAGNOSTIC) for key in CODE_KEYS),
 )
 
 
@@ -72,7 +103,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DeltaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add the inverter's sensors."""
-    async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS)
+    keys = MODEL_KEYS[entry.data[CONF_MODEL]]
+    async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS if description.key in keys)
 
 
 class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):

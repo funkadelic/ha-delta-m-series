@@ -1,6 +1,6 @@
 """The app capture, a synthetic serial and real M4 replies (midday and night) for tests; none carries a real serial."""
 
-from custom_components.delta_m_series.protocol import READS, crc16_arc
+from custom_components.delta_m_series.protocol import READS, crc16_arc, crc16_modbus
 
 _REQUESTS = {read.key: read.request for read in READS}
 
@@ -23,6 +23,8 @@ CAPTURED_REQUESTS = {
     "pv3_voltage": "02 05 01 02 2c 01 b1 3c 03",
     "pv3_current": "02 05 01 02 2c 02 f1 3d 03",
     "pv_power": "01 65 b3 b0 00 01 ab 61",
+    "status_code": "02 05 01 02 01 14 6d a3 03",
+    "error_code": "02 05 01 02 0e 28 68 42 03",
 }
 
 # The serial number reply arrives as two notifications at MTU 23.
@@ -41,13 +43,29 @@ def _frame(key: str, status: int, data: bytes) -> str:
 
 def ack_frame(key: str, data: bytes) -> str:
     """A valid ACK reply for the read named key, carrying data."""
+    request = _REQUESTS[key]
+    if request[0] == 0x01:  # a register read: its own frame, with a MODBUS CRC
+        body = request[:6] + bytes((len(data),)) + data
+        return (body + crc16_modbus(body).to_bytes(2, "little")).hex(" ")
     return _frame(key, 0x06, data)
+
+
+def number_frame(key: str, value: int) -> str:
+    """A valid ACK reply carrying a two-byte number."""
+    return ack_frame(key, value.to_bytes(2, "big"))
 
 
 def nak_frame(key: str) -> str:
     """A valid NAK reply for the read named key, as the inverter sends at night."""
     return _frame(key, 0x15, b"")
 
+
+# System version 3.2.3 as captured; power 1.6.3 and safety 1.6.1.
+FIRMWARE_REPLIES = {
+    "firmware_system": "02 06 01 05 78 05 03 02 03 81 18 03",
+    "firmware_power": ack_frame("firmware_power", bytes((1, 6, 3))),
+    "firmware_safety": ack_frame("firmware_safety", bytes((1, 6, 1))),
+}
 
 SERIAL = "OAG1234567890"
 SERIAL_REPLY = ack_frame("serial_number", b"     " + SERIAL.encode())
@@ -69,6 +87,29 @@ M4_DAY_VALUES = {
     "ac_frequency": 60.04,
 }
 
+# The two code replies the app received, one data byte 00 each.
+CODE_REPLIES = {
+    "status_code": "02 06 01 03 01 14 00 63 22 03",
+    "error_code": "02 06 01 03 0e 28 00 42 21 03",
+}
+
+# Midday M4 string readings, currents in tenths.
+M4_PV_REPLIES = {
+    "pv1_voltage": number_frame("pv1_voltage", 269),
+    "pv1_current": number_frame("pv1_current", 28),
+    "pv2_voltage": number_frame("pv2_voltage", 348),
+    "pv2_current": number_frame("pv2_current", 6),
+    "pv_power": number_frame("pv_power", 932),
+}
+M4_PV_STATES = {"pv1_voltage": "269", "pv1_current": "2.8", "pv2_voltage": "348", "pv2_current": "0.6", "pv_power": "932"}
+# At night the strings NAK while PV power still answers a real 0 W.
+M4_PV_NIGHT_REPLIES = {
+    **{key: nak_frame(key) for key in M4_PV_REPLIES if key != "pv_power"},
+    "pv_power": number_frame("pv_power", 0),
+}
+# The inverter's refusal of a register it does not have.
+REGISTER_REFUSED = "01 e5 02 eb 51"
+
 M4_NIGHT_REPLIES = {
     "lifetime_energy": "02 06 01 0a 19 01 00 00 00 00 01 91 46 7d ab a7 03",  # 26297981
     "today_energy": "02 06 01 06 15 2d 00 00 1a 04 28 0c 03",  # 6660
@@ -76,4 +117,41 @@ M4_NIGHT_REPLIES = {
     "ac_voltage": "02 15 01 02 33 01 78 cf 03",
     "ac_current": "02 15 01 02 33 03 f9 0e 03",
     "ac_frequency": "02 15 01 02 33 02 38 ce 03",
+}
+
+# A synthetic M8 with the same last four serial digits as the M4, and its midday replies.
+M8_SERIAL = "O831234567890"
+M8_REPLIES = {
+    "serial_number": ack_frame("serial_number", b"     " + M8_SERIAL.encode()),
+    "lifetime_energy": ack_frame("lifetime_energy", (59315789).to_bytes(8, "big")),
+    "today_energy": ack_frame("today_energy", (4538).to_bytes(4, "big")),
+    "ac_power": number_frame("ac_power", 2767),
+    "ac_voltage": number_frame("ac_voltage", 245),
+    "ac_current": number_frame("ac_current", 113),
+    "ac_frequency": number_frame("ac_frequency", 6004),
+    "pv1_voltage": number_frame("pv1_voltage", 373),
+    "pv1_current": number_frame("pv1_current", 29),
+    "pv2_voltage": number_frame("pv2_voltage", 188),
+    "pv2_current": number_frame("pv2_current", 62),
+    "pv3_voltage": number_frame("pv3_voltage", 335),
+    "pv3_current": number_frame("pv3_current", 13),
+    "pv_power": number_frame("pv_power", 2662),
+    **CODE_REPLIES,
+}
+M8_STATES = {
+    "lifetime_energy": "59315789",
+    "today_energy": "4538",
+    "ac_power": "2767",
+    "ac_voltage": "245",
+    "ac_current": "11.3",
+    "ac_frequency": "60.04",
+    "pv1_voltage": "373",
+    "pv1_current": "2.9",
+    "pv2_voltage": "188",
+    "pv2_current": "6.2",
+    "pv3_voltage": "335",
+    "pv3_current": "1.3",
+    "pv_power": "2662",
+    "status_code": "0",
+    "error_code": "0",
 }

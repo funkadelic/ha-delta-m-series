@@ -10,7 +10,6 @@ from custom_components.delta_m_series.const import (
     CONNECT_BUDGET_SECONDS,
     CONNECT_TIMEOUT_SECONDS,
     FIRMWARE_READ_ONCE,
-    IDLE_DISCONNECT_SECONDS,
     LIFETIME_RATE_MARGIN,
     LIFETIME_SLACK_WH,
     NAK_BACKOFF_COUNT,
@@ -36,7 +35,6 @@ def test_durations_are_positive_ints() -> None:
     for value in (
         ADVERT_GAP_MAX_SECONDS,
         ADVERT_WAIT_SECONDS,
-        IDLE_DISCONNECT_SECONDS,
         CONNECT_TIMEOUT_SECONDS,
         POLL_INTERVAL_SECONDS,
         REQUEST_TIMEOUT_SECONDS,
@@ -59,7 +57,8 @@ def test_firmware_read_once_is_a_bool() -> None:
 
 def test_held_link_is_released_before_the_inverter_drops_it() -> None:
     """Idle at or below the poll would drop every held link; at or above the inverter limit it would be dropped for us."""
-    assert POLL_INTERVAL_SECONDS < CLIENT_IDLE_DISCONNECT_SECONDS < IDLE_DISCONNECT_SECONDS
+    inverter_idle_drop_seconds = 55  # measured: 55 s idle links survived every test, 60 s dropped every time
+    assert POLL_INTERVAL_SECONDS < CLIENT_IDLE_DISCONNECT_SECONDS < inverter_idle_drop_seconds
 
 
 def test_night_constants_keep_their_relations() -> None:

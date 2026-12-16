@@ -2,28 +2,33 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import sun
+from homeassistant.helpers import device_registry as dr, sun
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
 from homeassistant.util import dt as dt_util
 
 from .client import DeltaClient
 from .const import (
     CONF_MODEL,
+    DOMAIN,
+    FIRMWARE_KEYS,
+    FIRMWARE_PLACEHOLDER,
+    FIRMWARE_RETRY_SECONDS,
     LIVE_KEYS,
+    MODEL_KEYS,
     NAK_BACKOFF_COUNT,
     NIGHT_POLL_SECONDS,
     POLL_INTERVAL_SECONDS,
-    POLL_KEYS,
     RATED_WATTS,
     SLOW_POLL_SECONDS,
 )
+from .firmware import firmware_line, replaces
 from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
 
@@ -32,7 +37,7 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class InverterData:
-    """One poll's readings; field names equal POLL_KEYS."""
+    """One poll's readings; field names equal the keys in MODEL_KEYS."""
 
     lifetime_energy: int | None
     today_energy: int | None
@@ -40,6 +45,15 @@ class InverterData:
     ac_voltage: int | None
     ac_current: float | None
     ac_frequency: float | None
+    pv1_voltage: int | None
+    pv1_current: float | None
+    pv2_voltage: int | None
+    pv2_current: float | None
+    pv_power: int | None
+    status_code: int | None
+    error_code: int | None
+    pv3_voltage: int | None = None  # M8 only: the M4 is never asked
+    pv3_current: float | None = None
 
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
@@ -59,9 +73,13 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             update_interval=timedelta(seconds=POLL_INTERVAL_SECONDS),
         )
         self.client = client
+        self._keys = MODEL_KEYS[entry.data[CONF_MODEL]]
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
+        self._firmware: dict[str, str] = {}  # versions answered on the current link
+        self._firmware_link = 0
+        self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
@@ -79,7 +97,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def _async_update_data(self) -> InverterData:
         try:
-            values = await self.client.async_read(POLL_KEYS)
+            values = await self.client.async_read(self._keys)
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
             raise UpdateFailedUnreachable(str(err) or "the inverter did not answer in time") from err
@@ -90,11 +108,42 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         seconds = self._asleep_seconds() if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
-            _LOGGER.debug("Polling every %s s", seconds)
+            _LOGGER.debug("Polling %s every %s s", self.name, seconds)
         last = self.data_or_none
         # Not night yet: a stray NAK must not blank the live readings.
         if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
             values.update((key, getattr(last, key)) for key in LIVE_KEYS)
         values["lifetime_energy"] = self._lifetime.check(values["lifetime_energy"], dt_util.utcnow())
         values["today_energy"] = self._today.check(values["today_energy"])
-        return InverterData(**values)
+        data = InverterData(**values)
+        await self._read_firmware()
+        return data
+
+    async def _read_firmware(self) -> None:
+        """Ask for the versions not answered on this link yet; a failure never fails the poll."""
+        if self.client.link_down:
+            return  # reconnecting here would hold back the readings just taken
+        if self.client.link_count != self._firmware_link:
+            self._firmware_link = self.client.link_count
+            self._firmware = {}
+        missing = [key for key in FIRMWARE_KEYS if key not in self._firmware]
+        if not missing or (self._firmware_retry_at is not None and dt_util.utcnow() < self._firmware_retry_at):
+            return
+        try:
+            answers = await self.client.async_read(missing)
+        except Exception as err:
+            _LOGGER.debug("Firmware read from %s failed: %s", self.name, err)
+            self._firmware_retry_at = dt_util.utcnow() + timedelta(seconds=FIRMWARE_RETRY_SECONDS)
+            return
+        self._firmware_retry_at = None
+        _LOGGER.debug("Firmware of %s: %s", self.name, answers)
+        self._firmware.update((key, value) for key, value in answers.items() if value and value != FIRMWARE_PLACEHOLDER)
+        self.publish_firmware()
+
+    def publish_firmware(self) -> None:
+        """Put the firmware line on the device page, once the device exists."""
+        line = firmware_line(*(self._firmware.get(key) for key in FIRMWARE_KEYS))
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device_by_identifier((DOMAIN, self.client.serial), self.config_entry.entry_id)
+        if device is not None and replaces(line, device.sw_version):
+            registry.async_update_device(device.id, sw_version=line)

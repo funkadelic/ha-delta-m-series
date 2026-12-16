@@ -20,7 +20,7 @@ from custom_components.delta_m_series.const import (
     SLOW_POLL_SECONDS,
 )
 
-from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES
+from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, number_frame
 from .conftest import FakeInverter, poll, setup_entry
 
 FAST = timedelta(seconds=30)
@@ -152,12 +152,13 @@ async def test_interval_failed_poll_keeps_streak(
     assert interval(entry) == SLOW
 
 
+@pytest.mark.parametrize("ac_power", [M4_DAY_REPLIES["ac_power"], number_frame("ac_power", 0xFFFF)])
 async def test_interval_only_ac_power_decides(
-    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, ac_power: str
 ) -> None:
-    """NAKs on voltage, current and frequency alone must not read as night."""
+    """NAKs on voltage, current and frequency alone must not read as night, nor must -1 W."""
     fake_inverter.replies.update(M4_NIGHT_REPLIES)
-    fake_inverter.replies["ac_power"] = M4_DAY_REPLIES["ac_power"]
+    fake_inverter.replies["ac_power"] = ac_power
     entry = await setup_entry(hass)
     for _ in range(NAK_BACKOFF_COUNT + 1):
         await poll(hass, freezer)

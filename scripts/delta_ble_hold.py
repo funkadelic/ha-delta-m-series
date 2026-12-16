@@ -4,6 +4,7 @@ After a drop it waits for the next advert, reconnects and carries on with the sc
 Sends only allowlisted reads from protocol.py (beside the script or in the repo).
 
 Usage (Windows):  py -u delta_ble_hold.py M4-TL-US [--all] [--csv=run.csv] [--gaps=0,30*10] [--no-scan] [-v]
+One-shot read of every key:  py -u delta_ble_hold.py M4-TL-US --all --gaps=0
 """
 
 import asyncio
@@ -64,11 +65,11 @@ def classify(read, frame: bytes | None) -> tuple[str, str]:
         return "TIMEOUT", ""
     try:
         return "ACK", str(read.decode(parse_reply(read.request, frame)))
-    except ValueNotAvailable:
-        return "NAK", ""
-    except ProtocolError as err:
+    except ValueNotAvailable as err:
         # parse_reply checks the CRC before it reports a modbus exception.
-        return ("EXC", "") if str(err).startswith("modbus exception") else ("BAD", str(err))
+        return ("EXC", "") if str(err).startswith("modbus exception") else ("NAK", "")
+    except ProtocolError as err:
+        return "BAD", str(err)
 
 
 async def request(client, asm: FrameAssembler, got: asyncio.Queue, read, session: int, poll_no: int) -> tuple[str, str]:

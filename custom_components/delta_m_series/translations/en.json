@@ -24,7 +24,16 @@
       "ac_power": {"name": "AC power"},
       "ac_voltage": {"name": "AC voltage"},
       "ac_current": {"name": "AC current"},
-      "ac_frequency": {"name": "AC frequency"}
+      "ac_frequency": {"name": "AC frequency"},
+      "pv_power": {"name": "PV power"},
+      "pv1_voltage": {"name": "PV1 voltage"},
+      "pv1_current": {"name": "PV1 current"},
+      "pv2_voltage": {"name": "PV2 voltage"},
+      "pv2_current": {"name": "PV2 current"},
+      "pv3_voltage": {"name": "PV3 voltage"},
+      "pv3_current": {"name": "PV3 current"},
+      "status_code": {"name": "Status code"},
+      "error_code": {"name": "Error code"}
     }
   }
 }

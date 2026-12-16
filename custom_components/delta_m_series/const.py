@@ -3,7 +3,6 @@
 from typing import Final
 
 ADVERT_GAP_MAX_SECONDS: Final = 2  # longest gap between adverts while nothing was connected, rounded up
-IDLE_DISCONNECT_SECONDS: Final = 55  # idle links this long survived every test; 60 s dropped every time
 CONNECT_TIMEOUT_SECONDS: Final = 10  # HA's floor; the first proxy connect took 1.4 s
 FIRMWARE_READ_ONCE: Final = False  # power and safety firmware read a placeholder 1.1.0 while waking up
 
@@ -14,7 +13,8 @@ POLL_INTERVAL_SECONDS: Final = (
     30  # held polls were answered every time at 30 s; a failed poll drops the link, so the next one reconnects
 )
 REQUEST_TIMEOUT_SECONDS: Final = 5  # write plus reply; a clean PC request took up to 4.5 s, proxy reads averaged at most 0.2 s
-READ_BUDGET_SECONDS: Final = 15  # all of one poll's reads; two slow replies still fit, and it ends before the next poll
+READ_BUDGET_SECONDS: Final = 25  # one poll's reads (up to 15); two slow replies fit, and it ends before the next poll
+FIRMWARE_RETRY_SECONDS: Final = 3600  # after a failed firmware read, wait this long before asking again
 ADVERT_WAIT_SECONDS: Final = 5  # how long a poll waits for an advert before it gives up without connecting
 CONNECT_ATTEMPTS: Final = 2  # establish_connection tries; one retry covers a dropped first connect
 CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify and the serial read; slowest proxy connect 1.4 s
@@ -23,12 +23,24 @@ SLOW_POLL_SECONDS: Final = 300  # once AC power stops answering, which frees the
 NIGHT_POLL_SECONDS: Final = 1800  # the same with the sun down; today's midnight reset then shows within an hour
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
 
+FIRMWARE_KEYS: Final = ("firmware_system", "firmware_power", "firmware_safety")
+FIRMWARE_PLACEHOLDER: Final = "1.1.0"  # power and safety answer this while the inverter wakes up
+
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
+PV_KEYS: Final = ("pv1_voltage", "pv1_current", "pv2_voltage", "pv2_current")
+PV3_KEYS: Final = ("pv3_voltage", "pv3_current")  # an M4 has no third string and answers these with noise
+CODE_KEYS: Final = ("status_code", "error_code")
+MODEL_KEYS: Final = {  # per model, in read order
+    "M4-TL-US": (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS),
+    "M8-TL-US": (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS),
+}
 
 # Lifetime energy bounds, keyed on the advertised model.
 RATED_WATTS: Final = {"M4-TL-US": 4000, "M8-TL-US": 8000}
 LIFETIME_RATE_MARGIN: Final = 1.25  # headroom over rated power for clock and rating error
 LIFETIME_SLACK_WH: Final = 100  # absorbs poll jitter when two reads are close together
 RESTART_RISE_HOURS: Final = 30 * 24  # most rated-power hours a first reading after a restart may rise above the stored one
-LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency")  # blank at night
+RESTART_CONFIRM_READS: Final = 10  # agreeing, rising readings that override that limit; about 5 minutes at the 30 s poll
+# Blank at night. PV power is left out: it keeps answering with a real 0 W all night.
+LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency", *PV_KEYS, *PV3_KEYS)

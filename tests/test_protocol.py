@@ -12,7 +12,16 @@ from custom_components.delta_m_series.protocol import (
     parse_reply,
 )
 
-from .captured import CAPTURED_REQUESTS, M4_DAY_REPLIES, M4_NIGHT_REPLIES, SERIAL_FRAGMENTS, SERIAL_REPLY, ack_frame, nak_frame
+from .captured import (
+    CAPTURED_REQUESTS,
+    CODE_REPLIES,
+    M4_DAY_REPLIES,
+    M4_NIGHT_REPLIES,
+    SERIAL_FRAGMENTS,
+    SERIAL_REPLY,
+    ack_frame,
+    nak_frame,
+)
 
 BY_KEY = {r.key: r for r in READS}
 
@@ -21,11 +30,14 @@ M8_REPLIES = [
     ("lifetime_energy", "02 06 01 0a 19 01 00 00 00 00 03 88 c4 30 db 4d 03", 59_294_768),
     ("today_energy", "02 06 01 06 15 2d 00 00 34 76 b5 89 03", 13_430),
     ("ac_power", "02 06 01 04 33 04 06 24 db 2f 03", 1_572),
+    ("ac_power", "02 06 01 04 33 04 ff ff d9 24 03", 0),  # -1 W at dusk
     ("ac_current", "02 06 01 04 33 03 00 43 28 a4 03", 6.7),
     ("ac_frequency", "02 06 01 04 33 02 17 70 36 81 03", 60.0),
     ("pv1_voltage", "02 06 01 04 1c 01 01 a2 40 68 03", 418),
     ("firmware_system", "02 06 01 05 78 05 03 02 03 81 18 03", "3.2.3"),
     ("pv_power", "01 65 b3 b0 00 01 02 05 62 7b 09", 1_378),
+    ("status_code", CODE_REPLIES["status_code"], 0),
+    ("error_code", CODE_REPLIES["error_code"], 0),
 ]
 
 
@@ -76,17 +88,17 @@ def test_assembler_handles_one_byte_fragments():
     assert results[-1] == frame
 
 
-def test_assembler_rejects_garbage_start_byte():
-    asm, junk = FrameAssembler(), h("ff 00")
-    with pytest.raises(ProtocolError):
-        asm.feed(junk)
+@pytest.mark.parametrize("key", ["status_code", "ac_power", "ac_current", "ac_frequency"])
+def test_empty_reply_is_not_a_zero(key):
+    read = BY_KEY[key]
+    with pytest.raises(ValueNotAvailable):
+        read.decode(parse_reply(read.request, h(ack_frame(key, b""))))
 
 
-def test_modbus_exception_reply_is_an_error():
-    asm = FrameAssembler()
-    frame = asm.feed(h("01 e5 02 eb 51"))
+def test_modbus_exception_reply_means_value_not_available():
+    frame = FrameAssembler().feed(h("01 e5 02 eb 51"))
     assert frame is not None
-    with pytest.raises(ProtocolError, match="exception 0x02"):
+    with pytest.raises(ValueNotAvailable, match="exception 0x02"):
         parse_reply(BY_KEY["pv_power"].request, frame)
 
 
@@ -102,6 +114,8 @@ def test_modbus_exception_reply_is_an_error():
         ("pv_power", "ff ff"),  # too short; CRC of the empty payload matches
         ("pv_power", "01 65 b3 b0 00 01 02 05 62 7b 08"),  # CRC flipped
         ("pv_power", "01 65 b3 b1 00 01 02 05 62 7a d8"),  # wrong register, valid CRC
+        ("pv_power", "01 e5 02 eb 52"),  # exception with the CRC flipped
+        ("pv_power", "01 e6 02 eb a1"),  # exception for another function
     ],
 )
 def test_rejects_corrupt_or_mismatched_replies(key, reply):
@@ -182,3 +196,4 @@ def test_frame_helpers_rebuild_captured_frames():
     assert ack_frame("lifetime_energy", h("00000000 01914b90")) == M4_DAY_REPLIES["lifetime_energy"]
     assert nak_frame("ac_power") == M4_NIGHT_REPLIES["ac_power"]
     assert " ".join(SERIAL_FRAGMENTS) == SERIAL_REPLY
+    assert ack_frame("pv_power", h("05 62")) == "01 65 b3 b0 00 01 02 05 62 7b 09"

@@ -8,7 +8,20 @@ The integration only reads. It never sends a write command to the inverter. Ther
 
 Early release. Add this repository to HACS as a custom repository to install it. It needs Home Assistant 2026.12 or newer.
 
-The M4-TL-US is tested. The M8-TL-US is discovered too, but hasn't been tested in Home Assistant yet.
+The M4-TL-US and the M8-TL-US are both tested.
+
+## What you get
+
+Each inverter is its own device in Home Assistant, with these sensors:
+
+- Lifetime energy and Today's energy
+- AC power, AC voltage, AC current and AC frequency
+- PV power, plus PV voltage and PV current for each PV string (two on the M4-TL-US, three on the M8-TL-US)
+- Status code and Error code, shown as the raw numbers the inverter sends. Nobody knows yet what the numbers mean.
+
+The device page shows the model, the serial number and the firmware versions. The power and safety versions appear once the inverter is awake.
+
+At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. PV power still answers and shows 0 W.
 
 ## Development
 

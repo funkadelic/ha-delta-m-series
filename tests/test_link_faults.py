@@ -11,7 +11,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
 from custom_components.delta_m_series.client import BY_KEY, DeltaClient
-from custom_components.delta_m_series.const import POLL_KEYS, REQUEST_TIMEOUT_SECONDS
+from custom_components.delta_m_series.const import POLL_KEYS, PV_KEYS, READ_BUDGET_SECONDS, REQUEST_TIMEOUT_SECONDS
 from custom_components.delta_m_series.protocol import ProtocolError
 
 from .captured import M4_DAY_REPLIES, M4_DAY_VALUES, ack_frame, nak_frame
@@ -119,12 +119,14 @@ async def test_slow_replies_run_out_of_the_read_budget(
 ) -> None:
     """Replies that are each in time but together outlast the poll budget end the poll and drop the link."""
     fake_inverter.held = []
-    task = asyncio.ensure_future(link.async_read(POLL_KEYS[:4]))
+    slow = REQUEST_TIMEOUT_SECONDS - 1
+    replies = READ_BUDGET_SECONDS // slow + 1
+    task = asyncio.ensure_future(link.async_read((*POLL_KEYS, *PV_KEYS)[:replies]))
     await spin()
     fake_inverter.release()  # serial reply
-    for _ in range(4):
+    for _ in range(replies):
         await spin()
-        freezer.tick(4)
+        freezer.tick(slow)
         await spin()
         fake_inverter.release()
     with pytest.raises(TimeoutError):
