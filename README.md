@@ -58,7 +58,7 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 
 An inverter accepts one Bluetooth connection at a time, and by day Home Assistant holds it, so the M Professional app can't connect. Turn on Pause polling on the inverter's device page and Home Assistant disconnects and leaves that inverter alone until you turn the switch off again, also after a restart. Each inverter has its own switch.
 
-While paused, Lifetime energy, Today's energy and Last event keep their last value, and the other sensors are unavailable. If Home Assistant restarts during a pause, Last event is unavailable too until you turn the switch off. Energy produced in the meantime is included once polling resumes.
+While paused, Lifetime energy, Today's energy and Last event keep their last value, and the other sensors are unavailable. If Home Assistant restarts during a pause, Last event is unavailable too until you turn the switch off. Lifetime energy catches up once polling resumes. Today's energy does too, unless the pause runs past midnight: what the inverter produced after you paused it is then missing from that day.
 
 ## Development
 
