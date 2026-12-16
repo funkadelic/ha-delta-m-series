@@ -54,6 +54,12 @@ Choose Download diagnostics on the inverter's device page to get a file for trou
 
 The file leaves out the inverter's serial number and its Bluetooth and ZigBee addresses.
 
+## Using M Professional
+
+An inverter accepts one Bluetooth connection at a time, and by day Home Assistant holds it, so the M Professional app can't connect. Turn on Pause polling on the inverter's device page and Home Assistant disconnects and leaves that inverter alone until you turn the switch off again, also after a restart. Each inverter has its own switch.
+
+While paused, Lifetime energy, Today's energy and Last event keep their last value, and the other sensors are unavailable. Energy produced in the meantime is included once polling resumes.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
