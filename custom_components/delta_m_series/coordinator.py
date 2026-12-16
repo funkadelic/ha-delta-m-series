@@ -121,6 +121,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def _read_firmware(self) -> None:
         """Ask for the versions not answered on this link yet; a failure never fails the poll."""
+        if self.client.link_down:
+            return  # reconnecting here would hold back the readings just taken
         if self.client.link_count != self._firmware_link:
             self._firmware_link = self.client.link_count
             self._firmware = {}

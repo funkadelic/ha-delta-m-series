@@ -1,5 +1,6 @@
 """Firmware versions on the device page: read once per connection, filled in as the inverter wakes."""
 
+import asyncio
 import logging
 
 import pytest
@@ -15,7 +16,7 @@ from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS, FIRMWA
 from custom_components.delta_m_series.firmware import firmware_line, replaces
 
 from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, M4_PV_NIGHT_REPLIES, M4_PV_REPLIES, SERIAL, ack_frame, nak_frame
-from .conftest import TITLE, FakeInverter, poll, setup_entry, state_of
+from .conftest import TITLE, FakeInverter, inject_advert, poll, setup_entry, state_of
 
 FULL = "3.2.3 (power 1.6.3, safety 1.6.1)"
 ANSWERS = {"firmware_system": "3.2.3", "firmware_power": "1.6.3", "firmware_safety": "1.6.1"}
@@ -83,6 +84,32 @@ async def test_failed_firmware_read_keeps_the_readings(
     del fake_inverter.errors["firmware_power"]
     await poll(hass, freezer, seconds=FIRMWARE_RETRY_SECONDS)
     assert state_of(hass, "ac_power").state == "1003"
+    assert shown(hass, entry) == FULL
+
+
+async def test_link_lost_after_the_readings_waits_for_the_next_poll(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A poll whose link drops at its end shows its readings without reconnecting for the versions."""
+
+    def drop() -> None:
+        fake_inverter.drop()
+        inject_advert(hass)
+
+    def drop_after(key: str, fragments: list[bytes]) -> list[bytes]:
+        if key == "error_code":  # the last reading of a poll
+            loop = asyncio.get_running_loop()
+            loop.call_soon(loop.call_soon, drop)  # one step after the reply
+        return fragments
+
+    fake_inverter.fault = drop_after
+    entry = await setup_entry(hass)
+    assert state_of(hass, "ac_power").state == "1003"
+    assert len(fake_inverter.connections) == 1
+    assert shown(hass, entry) is None
+
+    fake_inverter.fault = lambda _key, fragments: fragments
+    await poll(hass, freezer)
     assert shown(hass, entry) == FULL
 
 
