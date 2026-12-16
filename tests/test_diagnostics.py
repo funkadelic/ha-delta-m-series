@@ -22,7 +22,13 @@ async def test_download_by_day(
     data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
 
     assert (data["model"], data["state"], data["firmware"]) == ("M4-TL-US", "loaded", "3.2.3 (power 1.6.3, safety 1.6.1)")
-    assert data["polling"] == {"interval_seconds": 30, "last_poll_ok": True, "last_error": None, "connections": 1}
+    assert data["polling"] == {
+        "interval_seconds": 30,
+        "paused": False,
+        "last_poll_ok": True,
+        "last_error": None,
+        "connections": 1,
+    }
     assert data["last_advert"]["rssi"] == -60
     assert M4_DAY_VALUES.items() <= data["readings"].items()
     assert data["zigbee"] == {"status": "connected", "signal": -51, "pan_id": "1234"}

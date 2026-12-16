@@ -43,6 +43,10 @@ class DeltaPauseSwitch(CoordinatorEntity[DeltaCoordinator], SwitchEntity):
         return self.coordinator.client.paused
 
     @override
+    async def async_update(self) -> None:
+        """Nothing to read; a poll started here would hold back turning the switch on."""
+
+    @override
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.coordinator.async_set_paused(True)
 

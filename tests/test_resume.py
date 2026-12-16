@@ -4,6 +4,7 @@ import logging
 from datetime import timedelta
 
 import pytest
+from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
@@ -17,7 +18,7 @@ from custom_components.delta_m_series.const import (
     NIGHT_POLL_SECONDS,
 )
 
-from .captured import M4_NIGHT_REPLIES, ack_frame
+from .captured import M4_NIGHT_REPLIES, SERIAL, ack_frame
 from .conftest import NEW_ADDRESS, FakeInverter, inject_advert, poll, set_pause, setup_entry, state_of, switch_of
 from .test_config_flow import discover
 from .test_link_faults import spin
@@ -73,6 +74,41 @@ async def test_resume_at_night_restores_the_long_interval(
     await resume(hass)
     assert entry.runtime_data.update_interval == timedelta(seconds=NIGHT_POLL_SECONDS)
     assert len(fake_inverter.clients) == 2
+
+
+async def test_turning_off_twice_leaves_the_long_interval_alone(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """An automation may turn the switch off again and again; the sleeping inverter must stay free."""
+    entry = await setup_entry(hass)
+    entry.runtime_data.update_interval = timedelta(seconds=NIGHT_POLL_SECONDS)
+    asked = len(fake_inverter.connections[0])
+    await set_pause(hass, False)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.update_interval == timedelta(seconds=NIGHT_POLL_SECONDS)
+    assert len(fake_inverter.connections[0]) == asked
+
+
+async def test_resume_reads_the_event_log_a_pause_cut_off(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    answer = fake_inverter.replies["event_log_1"]
+    fake_inverter.replies["event_log_1"] = None
+    await setup_entry(hass, unique_id=SERIAL)
+    await spin()
+    await set_pause(hass, True)
+    assert state_of(hass, "last_event").state == "unavailable"
+    fake_inverter.replies["event_log_1"] = answer
+    await resume(hass)
+    assert state_of(hass, "last_event").state == "2026-12-01T16:48:31+00:00"
+
+
+async def test_resume_never_shows_the_zigbee_link_from_before_the_pause(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    await setup_entry(hass)
+    assert state_of(hass, "zigbee_signal").state == "-51"
+    await set_pause(hass, True)
+    fake_inverter.errors["zigbee_status"] = BleakError("boom")
+    await resume(hass)
+    assert state_of(hass, "ac_power").state == "1003"
+    assert state_of(hass, "zigbee_signal").state == "unavailable"
 
 
 async def test_resume_after_days_accepts_the_energy_made_meanwhile(

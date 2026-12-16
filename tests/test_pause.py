@@ -167,12 +167,15 @@ async def test_a_paused_inverter_is_not_polled_also_after_a_restart(
 
 
 async def test_the_download_opens_no_connection_while_paused(
-    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator
+    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """The file says why it holds no fresh values, so nobody looks for a Bluetooth fault."""
     entry = await setup_entry(hass)
     await set_pause(hass, True)
     data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
     assert data["model"] == "M4-TL-US"
-    assert data["raw_error"] == "read failed (BleakNotFoundError), see the Home Assistant log"
+    assert data["polling"]["paused"] is True
+    assert {data[key] for key in ("event_log_error", "zigbee_error", "raw_error")} == {"not read: polling is paused"}
+    assert not loud(caplog)
     assert len(fake_inverter.clients) == 1
     assert SERIAL not in str(data)

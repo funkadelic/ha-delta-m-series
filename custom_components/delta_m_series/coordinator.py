@@ -44,7 +44,6 @@ from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
 
-
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
 
 
@@ -82,6 +81,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def async_set_paused(self, paused: bool) -> None:
         """Release the inverter for another app, or take polling up again on the next advert."""
+        if not paused and not self.client.paused:
+            return  # nothing to resume, and the night interval must stay
         self.hass.config_entries.async_update_entry(self.config_entry, options={**self.config_entry.options, CONF_PAUSED: paused})
         if paused:
             self.update_interval = None
@@ -89,6 +90,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self.last_update_success = False
         else:
             self.client.paused = False
+            self._due, self.zigbee = {}, {}  # a cut-off read is due again, and the old link state is not current
             self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
             # Not eager: the service call must not wait for a connect.
             self.config_entry.async_create_background_task(

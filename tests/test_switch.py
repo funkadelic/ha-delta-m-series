@@ -1,5 +1,7 @@
 """The Pause polling switch as the user sees it: it frees the inverter, survives a restart and gives it back."""
 
+import asyncio
+
 import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
@@ -7,6 +9,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
+from homeassistant.setup import async_setup_component
 
 from custom_components.delta_m_series.const import CONF_PAUSED, DOMAIN
 
@@ -24,6 +27,7 @@ from .conftest import (
     state_of,
     switch_of,
 )
+from .test_link_faults import spin
 from .test_restore import ENERGY_KEYS, restart
 from .test_sensor import AC_KEYS
 
@@ -133,3 +137,19 @@ async def test_last_event_keeps_its_value_while_paused_and_the_zigbee_link_does_
     assert state_of(hass, "last_event").state == last
     for key in ("zigbee_status", "zigbee_signal", "zigbee_pan_id"):
         assert state_of(hass, key).state == "unavailable"
+
+
+async def test_turning_on_does_not_wait_for_a_refresh_of_the_switch(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """homeassistant.update_entity on the switch would hold back its services until a poll ends."""
+    await async_setup_component(hass, "homeassistant", {})
+    await setup_entry(hass)
+    fake_inverter.replies["ac_power"] = None
+    target = {"entity_id": switch_of(hass).entity_id}
+    update = asyncio.ensure_future(hass.services.async_call("homeassistant", "update_entity", target, blocking=True))
+    await spin()
+    call = asyncio.ensure_future(set_pause(hass, True))
+    await spin()
+    at_once = call.done()
+    update.cancel()  # so a failure ends the test instead of hanging it
+    await asyncio.gather(call, update, return_exceptions=True)
+    assert at_once
