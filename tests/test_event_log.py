@@ -97,6 +97,16 @@ async def test_failed_or_refused_log_read_keeps_the_readings_and_the_last_list(
     assert state_of(hass, "last_event").state == "2026-12-01T16:48:31+00:00"
 
 
+async def test_refused_second_half_keeps_the_whole_list(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    await setup_entry(hass)
+    fake_inverter.replies["event_log_2"] = REGISTER_REFUSED
+    await poll(hass, freezer, seconds=EVENT_LOG_SECONDS)
+    assert log_reads(fake_inverter) == 2
+    assert len(state_of(hass, "last_event").attributes["events"]) == 20
+
+
 async def test_sensor_before_any_log_and_with_an_empty_one(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:

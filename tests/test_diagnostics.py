@@ -1,6 +1,6 @@
 """The diagnostics download: Home Assistant's own state, then fresh reads in groups that fail alone."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from bleak.exc import BleakError
@@ -123,3 +123,19 @@ async def test_timeout_is_named_in_the_log(
     fake_inverter.errors["raw_0133"] = TimeoutError()
     await get_diagnostics_for_config_entry(hass, hass_client, entry)
     assert "Diagnostics read of raw_0133 from M4-TL-US 7890 failed: the inverter did not answer in time" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [("hci0 (AA:BB:CC:DD:EE:FF)", "hci0"), ("proxy (AA:BB:CC:DD:EE:FF)", "proxy"), ("AA:BB:CC:DD:EE:FF", None)],
+)
+async def test_receiver_is_shown_without_its_address(
+    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator, name: str, shown: str | None
+) -> None:
+    """Home Assistant names a receiver by its address when it has no other name."""
+    entry = await setup_entry(hass)
+    scanner = Mock(source="AA:BB:CC:DD:EE:FF")
+    scanner.name = name
+    with patch("custom_components.delta_m_series.diagnostics.bluetooth.async_scanner_by_source", return_value=scanner):
+        data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert data["last_advert"]["heard_by"] == shown

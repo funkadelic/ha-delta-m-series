@@ -78,8 +78,10 @@ def _last_advert(hass: HomeAssistant, address: str) -> dict[str, Any] | None:
     if info is None:
         return None
     scanner = bluetooth.async_scanner_by_source(hass, info.source)
+    # Home Assistant appends the receiver's address to its name, or uses it as the name.
+    heard_by = scanner.name.partition(" (")[0] if scanner is not None and scanner.name != scanner.source else None
     return {
         "rssi": info.rssi,
         "age_seconds": round(time.monotonic() - info.time),
-        "heard_by": scanner.name.partition(" (")[0] if scanner is not None else None,  # HA appends the adapter's address
+        "heard_by": heard_by,
     }

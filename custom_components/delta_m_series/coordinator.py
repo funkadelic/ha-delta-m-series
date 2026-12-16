@@ -157,8 +157,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
     async def _read_events(self) -> None:
         """Refresh the event log once an hour."""
         answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS)
-        if answers and answers[EVENT_LOG_KEYS[0]]:  # without the newest half, the last list is the better one
-            entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key] or b"")]
+        if answers and all(answers.values()):  # with half the log missing, the last list is the better one
+            entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key])]
             self.events = [entry for entry in entries if entry["time"] is not None]
 
     async def _read_zigbee(self) -> None:
