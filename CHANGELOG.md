@@ -3,6 +3,14 @@
 ## [0.3.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
+### What's new
+
+- New sensors for the inverters: PV power, plus the voltage and current of each string (two on the M4-TL-US, three on the M8-TL-US).
+- The M8-TL-US is now tested in Home Assistant.
+- The device page shows the inverter's firmware versions. The power and safety versions appear once the inverter is awake.
+- Status code and Error code show the raw numbers the inverter sends.
+- Lifetime energy catches up after an outage of many months. Before, it could stay stuck at the old value.
+
 ### Added
 
 * add PV, status code and firmware readings ([#14](https://github.com/funkadelic/ha-delta-m-series/issues/14)) ([ff9fe6c](https://github.com/funkadelic/ha-delta-m-series/commit/ff9fe6cc2a980c336f8819e9bb8752ac9c78592e))
