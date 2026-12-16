@@ -134,6 +134,11 @@ def _uint(data: bytes) -> int:
     return int.from_bytes(data, "big")
 
 
+def _watts(data: bytes) -> int:
+    value = _uint(data)
+    return 0 if value & 0x8000 else value  # signed: the M8 answers ff ff (-1 W) at dusk
+
+
 def _tenths(data: bytes) -> float:
     return _uint(data) / 10
 
@@ -167,7 +172,7 @@ READS: tuple[Read, ...] = (
     Read("firmware_safety", _serial_request(0x7B, 0x05), _version),
     Read("lifetime_energy", _serial_request(0x19, 0x01), _uint),  # Wh
     Read("today_energy", _serial_request(0x15, 0x2D), _uint),  # Wh
-    Read("ac_power", _serial_request(0x33, 0x04), _uint),  # W
+    Read("ac_power", _serial_request(0x33, 0x04), _watts),  # W
     Read("ac_voltage", _serial_request(0x33, 0x01), _uint),  # V
     Read("ac_current", _serial_request(0x33, 0x03), _tenths),  # A
     Read("ac_frequency", _serial_request(0x33, 0x02), _hundredths),  # Hz

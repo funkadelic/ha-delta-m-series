@@ -30,6 +30,7 @@ M8_REPLIES = [
     ("lifetime_energy", "02 06 01 0a 19 01 00 00 00 00 03 88 c4 30 db 4d 03", 59_294_768),
     ("today_energy", "02 06 01 06 15 2d 00 00 34 76 b5 89 03", 13_430),
     ("ac_power", "02 06 01 04 33 04 06 24 db 2f 03", 1_572),
+    ("ac_power", "02 06 01 04 33 04 ff ff d9 24 03", 0),  # -1 W at dusk
     ("ac_current", "02 06 01 04 33 03 00 43 28 a4 03", 6.7),
     ("ac_frequency", "02 06 01 04 33 02 17 70 36 81 03", 60.0),
     ("pv1_voltage", "02 06 01 04 1c 01 01 a2 40 68 03", 418),
@@ -87,7 +88,7 @@ def test_assembler_handles_one_byte_fragments():
     assert results[-1] == frame
 
 
-@pytest.mark.parametrize("key", ["status_code", "ac_current", "ac_frequency"])
+@pytest.mark.parametrize("key", ["status_code", "ac_power", "ac_current", "ac_frequency"])
 def test_empty_reply_is_not_a_zero(key):
     read = BY_KEY[key]
     with pytest.raises(ValueNotAvailable):
