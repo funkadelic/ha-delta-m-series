@@ -54,6 +54,13 @@ def log_reads(inverter: FakeInverter) -> int:
     return sum(write.hex(" ") == CAPTURED_REQUESTS["event_log_1"] for writes in inverter.connections for write in writes)
 
 
+def readme_card(hass: HomeAssistant) -> list[str]:
+    """The lines the README's Markdown card renders."""
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    card = yaml.safe_load(readme.split("```yaml\n")[1].split("```")[0])
+    return Template(card["content"], hass).async_render(parse_result=False).splitlines()
+
+
 async def test_sensor_shows_the_newest_event_and_the_list(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
     """The inverter's clock is read in Home Assistant's time zone, US/Pacific in tests."""
     await setup_entry(hass)
@@ -65,10 +72,8 @@ async def test_sensor_shows_the_newest_event_and_the_list(hass: HomeAssistant, f
 
 async def test_readme_card_renders_one_row_per_event(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
     """People paste this card, so it must work as printed."""
-    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
-    card = yaml.safe_load(readme.split("```yaml\n")[1].split("```")[0])
     await setup_entry(hass)
-    lines = Template(card["content"], hass).async_render(parse_result=False).splitlines()
+    lines = readme_card(hass)
     assert len(lines) == 22
     assert lines[2] == "| 2026-12-01 08:48:31 | Safety Relative Function Fault, Arc Fault Warning | on->off |"
 
@@ -105,6 +110,20 @@ async def test_refused_second_half_keeps_the_whole_list(
     await poll(hass, freezer, seconds=EVENT_LOG_SECONDS)
     assert log_reads(fake_inverter) == 2
     assert len(state_of(hass, "last_event").attributes["events"]) == 20
+
+
+async def test_unreadable_event_stays_in_the_list_and_empty_slots_do_not(
+    hass: HomeAssistant, fake_inverter: FakeInverter
+) -> None:
+    """An event logged before the inverter's clock was set has no date, but it still happened."""
+    undated, dated = event_entry("00 00 00 00 00 00", PV_LOW, 5), event_entry("0c 0b 0b 1a 00 1e", PV_LOW, 5)
+    fake_inverter.replies["event_log_1"] = ack_frame("event_log_1", undated + dated + bytes(144))
+    fake_inverter.replies["event_log_2"] = ack_frame("event_log_2", bytes([0xFF]) * 180)
+    await setup_entry(hass)
+    state = state_of(hass, "last_event")
+    assert state.state == "2026-12-11T19:30:00+00:00"
+    assert [event["time"] for event in state.attributes["events"]] == [None, "2026-12-11T11:30:00"]
+    assert readme_card(hass)[2] == "| unknown | PV Under Voltage | on->off |"
 
 
 async def test_sensor_before_any_log_and_with_an_empty_one(

@@ -37,11 +37,11 @@ content: |-
   | Time | Event | Change |
   |---|---|---|
   {% for e in state_attr('sensor.m4_tl_us_7890_last_event', 'events') or [] -%}
-  | {{ e.time | replace('T', ' ') }} | {{ e.event or e.raw }} | {{ e.change or 'unknown' }} |
+  | {{ (e.time or 'unknown') | replace('T', ' ') }} | {{ e.event or e.raw }} | {{ e.change or 'unknown' }} |
   {% endfor %}
 ```
 
-An event the integration can't name yet shows its raw bytes instead.
+An event the integration can't name yet shows its raw bytes instead. An event without a readable date shows `unknown` as its time, and the Last event sensor skips it.
 
 ### Diagnostics
 

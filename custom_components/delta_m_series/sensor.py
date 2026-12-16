@@ -83,10 +83,11 @@ class LastEventSensor(DeltaSensor):
     @property
     @override
     def native_value(self) -> datetime | None:
-        if not self.coordinator.events:
+        newest = next((event["time"] for event in self.coordinator.events or [] if event["time"]), None)
+        if newest is None:
             return None
         # The inverter's clock has no time zone; assume Home Assistant's.
-        return datetime.fromisoformat(self.coordinator.events[0]["time"]).replace(tzinfo=dt_util.get_default_time_zone())
+        return datetime.fromisoformat(newest).replace(tzinfo=dt_util.get_default_time_zone())
 
     @property
     @override

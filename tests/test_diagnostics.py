@@ -139,3 +139,17 @@ async def test_receiver_is_shown_without_its_address(
     with patch("custom_components.delta_m_series.diagnostics.bluetooth.async_scanner_by_source", return_value=scanner):
         data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
     assert data["last_advert"]["heard_by"] == shown
+
+
+async def test_error_is_gone_once_polls_work_again(
+    hass: HomeAssistant, fake_inverter: FakeInverter, hass_client: ClientSessionGenerator, freezer: FrozenDateTimeFactory
+) -> None:
+    """Home Assistant never clears the last error itself."""
+    entry = await setup_entry(hass)
+    fake_inverter.errors["ac_power"] = BleakError("boom")
+    await poll(hass, freezer)
+    assert not entry.runtime_data.last_update_success
+    del fake_inverter.errors["ac_power"]
+    await poll(hass, freezer)
+    data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert (data["polling"]["last_poll_ok"], data["polling"]["last_error"]) == (True, None)

@@ -159,7 +159,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS)
         if answers and all(answers.values()):  # with half the log missing, the last list is the better one
             entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key])]
-            self.events = [entry for entry in entries if entry["time"] is not None]
+            # One repeated byte is taken as an empty slot; any other unreadable entry is still an event.
+            self.events = [entry for entry in entries if len(set(entry["raw"].split())) > 1]
 
     async def _read_zigbee(self) -> None:
         """Refresh the ZigBee link state; a second failure in a row clears it, since it may be wrong by then."""

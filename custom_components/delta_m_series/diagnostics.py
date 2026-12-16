@@ -34,7 +34,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: DeltaCo
         "polling": {
             "interval_seconds": coordinator.update_interval.total_seconds() if coordinator.update_interval else None,
             "last_poll_ok": coordinator.last_update_success,
-            "last_error": _cause(coordinator.last_exception),
+            "last_error": None if coordinator.last_update_success else _cause(coordinator.last_exception),
             "connections": coordinator.client.link_count,
         },
         "last_advert": _last_advert(hass, entry.data[CONF_ADDRESS]),
