@@ -12,11 +12,11 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from custom_components.delta_m_series.const import DOMAIN, LIVE_KEYS, MODEL_KEYS, PV3_KEYS, RATED_WATTS
+from custom_components.delta_m_series.const import DOMAIN, LIVE_KEYS, MODEL_KEYS, PV3_KEYS, RATED_WATTS, ZIGBEE_KEYS
 from custom_components.delta_m_series.coordinator import InverterData
+from custom_components.delta_m_series.descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
 from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
 from custom_components.delta_m_series.protocol import READS
-from custom_components.delta_m_series.sensor import DESCRIPTIONS
 
 from .captured import CAPTURED_REQUESTS, M4_DAY_VALUES, M8_SERIAL, M8_STATES, SERIAL, nak_frame
 from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, MODEL, FakeInverter, poll, setup_entry, state_of
@@ -46,7 +46,7 @@ def test_readings_sensors_and_names_match_the_keys() -> None:
     names = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]["sensor"]
     assert {field.name for field in fields(InverterData)} == set(M8_KEYS)
     assert {description.key for description in DESCRIPTIONS} == set(M8_KEYS)
-    assert set(names) == {description.translation_key for description in DESCRIPTIONS}
+    assert set(names) == {description.translation_key for description in (*DESCRIPTIONS, LAST_EVENT, *ZIGBEE_DESCRIPTIONS)}
 
 
 def test_only_ac_and_string_readings_are_carried_forward() -> None:
@@ -70,7 +70,7 @@ async def test_both_inverters_side_by_side(
     registry, devices = er.async_get(hass), dr.async_get(hass)
     for entry, serial, model in ((m4_entry, SERIAL, MODEL), (m8_entry, M8_SERIAL, M8_MODEL)):
         registered = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
-        assert registered == {f"{serial}_{key}" for key in MODEL_KEYS[model]}
+        assert registered == {f"{serial}_{key}" for key in (*MODEL_KEYS[model], "last_event", *ZIGBEE_KEYS)}
         device = devices.async_get_device_by_identifier((DOMAIN, serial), entry.entry_id)
         assert device is not None
         assert (device.model, device.serial_number) == (model, serial)

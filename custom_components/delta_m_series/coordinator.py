@@ -1,8 +1,10 @@
 """Polling coordinator for one inverter."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
@@ -17,6 +19,9 @@ from .client import DeltaClient
 from .const import (
     CONF_MODEL,
     DOMAIN,
+    EVENT_LOG_KEYS,
+    EVENT_LOG_SECONDS,
+    EXTRA_RETRY_SECONDS,
     FIRMWARE_KEYS,
     FIRMWARE_PLACEHOLDER,
     FIRMWARE_RETRY_SECONDS,
@@ -27,7 +32,10 @@ from .const import (
     POLL_INTERVAL_SECONDS,
     RATED_WATTS,
     SLOW_POLL_SECONDS,
+    ZIGBEE_KEYS,
+    ZIGBEE_SECONDS,
 )
+from .event_log import decode_log
 from .firmware import firmware_line, replaces
 from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
@@ -80,6 +88,10 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
+        self.events: list[dict[str, Any]] | None = None  # the event log, newest first; None until it is read
+        self.zigbee: dict[str, Any] = {}  # the last ZigBee read
+        self._due: dict[str, datetime] = {}  # next read of each extra group, by its first key
+        self._failing: set[str] = set()  # extra groups whose last read failed
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""
@@ -117,6 +129,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         values["today_energy"] = self._today.check(values["today_energy"])
         data = InverterData(**values)
         await self._read_firmware()
+        await self._read_events()
+        await self._read_zigbee()
         return data
 
     async def _read_firmware(self) -> None:
@@ -139,6 +153,37 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
         self._firmware.update((key, value) for key, value in answers.items() if value and value != FIRMWARE_PLACEHOLDER)
         self.publish_firmware()
+
+    async def _read_events(self) -> None:
+        """Refresh the event log once an hour."""
+        answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS)
+        if answers and all(answers.values()):  # with half the log missing, the last list is the better one
+            entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key])]
+            # One repeated byte is taken as an empty slot; any other unreadable entry is still an event.
+            self.events = [entry for entry in entries if len(set(entry["raw"].split())) > 1]
+
+    async def _read_zigbee(self) -> None:
+        """Refresh the ZigBee link state; a second failure in a row clears it, since it may be wrong by then."""
+        answers = await self._read_extra(ZIGBEE_KEYS, ZIGBEE_SECONDS)
+        if answers is not None:
+            self.zigbee = answers
+
+    async def _read_extra(self, keys: Sequence[str], seconds: int) -> dict[str, Any] | None:
+        """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""
+        now = dt_util.utcnow()
+        if self.client.link_down or now < self._due.get(keys[0], now):
+            return None
+        self._due[keys[0]] = now + timedelta(seconds=seconds)
+        try:
+            answers = await self.client.async_read(keys)
+        except Exception as err:
+            _LOGGER.debug("Read of %s from %s failed: %s", keys[0], self.name, err)
+            repeated = keys[0] in self._failing
+            self._failing.add(keys[0])
+            self._due[keys[0]] = now + timedelta(seconds=EXTRA_RETRY_SECONDS if repeated else ZIGBEE_SECONDS)
+            return {} if repeated else None
+        self._failing.discard(keys[0])
+        return answers
 
     def publish_firmware(self) -> None:
         """Put the firmware line on the device page, once the device exists."""

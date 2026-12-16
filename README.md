@@ -18,10 +18,41 @@ Each inverter is its own device in Home Assistant, with these sensors:
 - AC power, AC voltage, AC current and AC frequency
 - PV power, plus PV voltage and PV current for each PV string (two on the M4-TL-US, three on the M8-TL-US)
 - Status code and Error code, shown as the raw numbers the inverter sends. We don't know yet what the numbers mean.
+- ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's. They update every 5 minutes by day and about every 30 minutes at night.
 
 The device page shows the model, the serial number and the firmware versions. The power and safety versions appear once the inverter is awake.
 
 At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. PV power still answers and shows 0 W.
+
+### Event log
+
+The inverter keeps its last 20 events, the same list M Professional shows as System Log. The Last event sensor shows when the newest one happened, and its `events` attribute holds the whole list. Home Assistant reads the log once an hour, so a new event can take that long to appear. The times come from the inverter's own clock, read as Home Assistant's time zone.
+
+To show the list as a table, add a Markdown card to a dashboard. Replace the entity name with your own:
+
+```yaml
+type: markdown
+title: Inverter events
+content: |-
+  | Time | Event | Change |
+  |---|---|---|
+  {% for e in state_attr('sensor.m4_tl_us_7890_last_event', 'events') or [] -%}
+  | {{ (e.time or 'unknown') | replace('T', ' ') }} | {{ e.event or e.raw }} | {{ e.change or 'unknown' }} |
+  {% endfor %}
+```
+
+An event the integration can't name yet shows its raw bytes instead. An event without a readable date shows `unknown` as its time, and the Last event sensor skips it.
+
+### Diagnostics
+
+Choose Download diagnostics on the inverter's device page to get a file for troubleshooting. Home Assistant reads the inverter right away for it. The file holds:
+
+- The latest readings, firmware versions, polling state and Bluetooth signal
+- The event log, with the raw bytes of every event
+- The ZigBee status, signal and PAN ID
+- Eight raw values the M Professional app reads all the time. Some may be fault flags, so a file downloaded during a fault is especially useful.
+
+The file leaves out the inverter's serial number and its Bluetooth and ZigBee addresses.
 
 ## Development
 

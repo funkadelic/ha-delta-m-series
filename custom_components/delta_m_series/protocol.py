@@ -155,6 +155,11 @@ def _text(data: bytes) -> str:
     return data.decode("ascii", errors="replace").strip("\x00 \t\r\n")
 
 
+def _zigbee_status(data: bytes) -> str:
+    value = _uint(data)
+    return "connected" if value == 0x10 else f"0x{value:02x}"  # no other status seen yet
+
+
 @dataclass(frozen=True)
 class Read:
     """One allowlisted read: its key, request frame and value decoder."""
@@ -185,4 +190,13 @@ READS: tuple[Read, ...] = (
     Read("pv_power", _modbus_request(0xB3B0), _uint),  # W
     Read("status_code", _serial_request(0x01, 0x14), _uint),  # raw, meaning unknown
     Read("error_code", _serial_request(0x0E, 0x28), _uint),  # raw, meaning unknown
+    Read("event_log_1", _modbus_request(0xC659, 90), bytes),  # entries 1 to 10, newest first
+    Read("event_log_2", _modbus_request(0xC6B3, 90), bytes),  # entries 11 to 20
+    Read("zigbee_status", _serial_request(0x00, 0x65), _zigbee_status),
+    Read("zigbee_signal", _serial_request(0x00, 0x68), lambda data: -_uint(data)),  # dBm; the app drops the minus sign
+    Read("zigbee_pan_id", _serial_request(0x00, 0x69), lambda data: f"{_uint(data):X}"),
+    # Polled by the app all the time, meaning unknown; keyed on the request.
+    *(Read(f"raw_{c:02x}{s:02x}", _serial_request(c, s), bytes) for c, s in ((0x01, 0x33), (0x73, 0x2E), (0x78, 0x02))),
+    *(Read(f"raw_{c:02x}{s:02x}", _serial_request(c, s), bytes) for c, s in ((0x79, 0x02), (0x79, 0x03), (0x7B, 0x01))),
+    *(Read(f"raw_{register:04x}", _modbus_request(register), bytes) for register in (0xC557, 0xC559)),
 )

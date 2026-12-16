@@ -33,7 +33,11 @@
       "pv3_voltage": {"name": "PV3 voltage"},
       "pv3_current": {"name": "PV3 current"},
       "status_code": {"name": "Status code"},
-      "error_code": {"name": "Error code"}
+      "error_code": {"name": "Error code"},
+      "last_event": {"name": "Last event"},
+      "zigbee_status": {"name": "ZigBee status", "state": {"connected": "Connected"}},
+      "zigbee_signal": {"name": "ZigBee signal"},
+      "zigbee_pan_id": {"name": "ZigBee PAN ID"}
     }
   }
 }
