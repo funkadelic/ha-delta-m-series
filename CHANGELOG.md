@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Added
+
+* add PV, status code and firmware readings ([#14](https://github.com/funkadelic/ha-delta-m-series/issues/14)) ([ff9fe6c](https://github.com/funkadelic/ha-delta-m-series/commit/ff9fe6cc2a980c336f8819e9bb8752ac9c78592e))
+
+
+### Other Changes
+
+* bump googleapis/release-please-action ([#13](https://github.com/funkadelic/ha-delta-m-series/issues/13)) ([a222afa](https://github.com/funkadelic/ha-delta-m-series/commit/a222afa9fa36ca600e6509be67fe30ee1620ef2e))
+* group Dependabot patch updates separately ([#11](https://github.com/funkadelic/ha-delta-m-series/issues/11)) ([5e39916](https://github.com/funkadelic/ha-delta-m-series/commit/5e3991657da24f81db5ff1d7e89eddea5a791551))
+* say we don't know yet what the status and error codes mean ([#15](https://github.com/funkadelic/ha-delta-m-series/issues/15)) ([5bb2b20](https://github.com/funkadelic/ha-delta-m-series/commit/5bb2b2056d087f04d49e9c5f9bbeb31101a3d970))
+
 ## [0.2.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.1.0...v0.2.0) (2026-12-14)
 
 
