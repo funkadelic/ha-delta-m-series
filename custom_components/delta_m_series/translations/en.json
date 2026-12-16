@@ -38,6 +38,9 @@
       "zigbee_status": {"name": "ZigBee status", "state": {"connected": "Connected"}},
       "zigbee_signal": {"name": "ZigBee signal"},
       "zigbee_pan_id": {"name": "ZigBee PAN ID"}
+    },
+    "switch": {
+      "pause": {"name": "Pause polling"}
     }
   }
 }

@@ -127,7 +127,8 @@ async def test_failing_firmware_read_drops_the_link_once_an_hour(
     assert state_of(hass, "ac_power").state == "1003"
 
     await poll(hass, freezer, seconds=FIRMWARE_RETRY_SECONDS)
-    assert asked(fake_inverter.connections[1])["firmware_power"] == 1
+    # Which timer runs first after the jump decides whether the idle timer drops the link, so any link may carry the retry.
+    assert sum(asked(writes)["firmware_power"] for writes in fake_inverter.connections[1:]) == 1
     assert state_of(hass, "ac_power").state == "1003"
 
 
