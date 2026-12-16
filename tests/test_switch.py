@@ -118,3 +118,18 @@ async def test_the_switch_is_a_named_config_entity_that_stays_available(hass: Ho
     device = dr.async_get(hass).async_get(switch.device_id or "")
     assert device is not None
     assert (device.name, device.serial_number, device.identifiers) == (TITLE, SERIAL, {(DOMAIN, SERIAL)})
+
+
+async def test_last_event_keeps_its_value_while_paused_and_the_zigbee_link_does_not(
+    hass: HomeAssistant, fake_inverter: FakeInverter
+) -> None:
+    """The log is a past event, not a live reading."""
+    await setup_entry(hass)
+    last = state_of(hass, "last_event").state
+    assert last not in ("unavailable", "unknown")
+    assert state_of(hass, "zigbee_status").state == "connected"
+
+    await set_pause(hass, True)
+    assert state_of(hass, "last_event").state == last
+    for key in ("zigbee_status", "zigbee_signal", "zigbee_pan_id"):
+        assert state_of(hass, key).state == "unavailable"

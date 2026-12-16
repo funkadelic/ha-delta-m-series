@@ -59,8 +59,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             _LOGGER,
             config_entry=entry,
             name=entry.title,
-            update_interval=timedelta(seconds=POLL_INTERVAL_SECONDS),
+            update_interval=None if client.paused else timedelta(seconds=POLL_INTERVAL_SECONDS),
         )
+        self.last_update_success = not client.paused  # a paused inverter is not newly unavailable after a restart
         self.client = client
         self._keys = MODEL_KEYS[entry.data[CONF_MODEL]]
         self._nak_streak = 0

@@ -39,7 +39,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
         if not info.connectable:
             return
         client.adverts.heard()
-        if client.link_down and not coordinator.last_update_success:
+        if client.link_down and not coordinator.last_update_success and not client.paused:
             # Not eager: HA stores the advert only after this callback returns.
             entry.async_create_background_task(
                 hass, coordinator.async_request_refresh(), name=f"{entry.title} advert refresh", eager_start=False
