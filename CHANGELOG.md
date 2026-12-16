@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Added
+
+* show the inverter's event log and ZigBee link ([#16](https://github.com/funkadelic/ha-delta-m-series/issues/16)) ([af1d49c](https://github.com/funkadelic/ha-delta-m-series/commit/af1d49c8aeaaf9f47b16a943edeb5d0f8f85c7fd))
+
 ## [0.3.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
