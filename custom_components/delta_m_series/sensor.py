@@ -94,7 +94,7 @@ DESCRIPTIONS = (
         )
         for string in (1, 2, 3)
     ),
-    # Nobody knows what the numbers mean, so they show raw.
+    # We don't know yet what the numbers mean, so they show raw.
     *(SensorEntityDescription(key=key, translation_key=key, entity_category=EntityCategory.DIAGNOSTIC) for key in CODE_KEYS),
 )
 

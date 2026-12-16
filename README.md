@@ -17,7 +17,7 @@ Each inverter is its own device in Home Assistant, with these sensors:
 - Lifetime energy and Today's energy
 - AC power, AC voltage, AC current and AC frequency
 - PV power, plus PV voltage and PV current for each PV string (two on the M4-TL-US, three on the M8-TL-US)
-- Status code and Error code, shown as the raw numbers the inverter sends. Nobody knows yet what the numbers mean.
+- Status code and Error code, shown as the raw numbers the inverter sends. We don't know yet what the numbers mean.
 
 The device page shows the model, the serial number and the firmware versions. The power and safety versions appear once the inverter is awake.
 
