@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed, mock_restore_cache_with_extra_data
 from pytest_homeassistant.components.bluetooth import generate_ble_device, patch_all_discovered_devices
 
-from custom_components.delta_m_series.const import REQUEST_TIMEOUT_SECONDS
+from custom_components.delta_m_series.const import FILL_ATTEMPTS, REQUEST_TIMEOUT_SECONDS
 
 from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, state_of
 from .test_backfill import START, STEP, advance, counter, curve_reads, hours, outage, produce, run
@@ -77,3 +77,17 @@ async def test_an_outage_survives_a_restart_before_it_is_written(
     await hass.async_block_till_done()
     await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=30))
     assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
+
+
+async def test_a_fill_that_keeps_failing_is_given_up(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Each try reads the whole curve, which must not go on for as long as the curve covers the outage."""
+    await outage(hass, sunny, freezer)
+    until = START + timedelta(hours=4, minutes=10 + 5 * (FILL_ATTEMPTS + 1))
+    with patch("custom_components.delta_m_series.backfill.get_metadata", side_effect=OSError("database is locked")):
+        await run(hass, sunny, freezer, until)
+    await run(hass, sunny, freezer, until + timedelta(minutes=15))
+    assert curve_reads(sunny) == FILL_ATTEMPTS
+    assert caplog.text.count("Gave up filling the outage of M4-TL-US 7890") == 1
+    assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == 0

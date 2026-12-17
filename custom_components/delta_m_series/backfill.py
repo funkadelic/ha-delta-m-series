@@ -23,7 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
-from .const import CURVE_ERROR_SHARE, CURVE_ERROR_WH, DOMAIN
+from .const import CURVE_ERROR_SHARE, CURVE_ERROR_WH, DOMAIN, FILL_ATTEMPTS
 from .gaps import Gap
 from .power_curve import SAMPLE_INTERVAL, floor_hour, hourly_energy, timed
 
@@ -125,8 +125,18 @@ async def async_fill_gaps(
         except DoesNotFit as err:
             _LOGGER.warning("Not filling the outage of %s from %s to %s: %s", name, gap.start, gap.end, err)
         except Exception as err:
-            _LOGGER.info("Filling the outage of %s from %s to %s failed, trying again: %s", name, gap.start, gap.end, err)
-            again.append(gap)
+            if gap.tries + 1 >= FILL_ATTEMPTS:
+                _LOGGER.warning(
+                    "Gave up filling the outage of %s from %s to %s after %s tries: %s",
+                    name,
+                    gap.start,
+                    gap.end,
+                    FILL_ATTEMPTS,
+                    err,
+                )
+            else:
+                _LOGGER.info("Filling the outage of %s from %s to %s failed, trying again: %s", name, gap.start, gap.end, err)
+                again.append(replace(gap, tries=gap.tries + 1))
     return again
 
 

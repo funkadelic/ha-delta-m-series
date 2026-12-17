@@ -18,6 +18,7 @@ class Gap:
     end: datetime
     start_wh: int
     end_wh: int
+    tries: int = 0  # failed fills so far
 
     @property
     def missed_wh(self) -> int:

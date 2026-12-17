@@ -57,5 +57,6 @@ GAP_MIN_SECONDS: Final = 600  # two 5-minute samples; a shorter outage is not wo
 GAP_MIN_WH: Final = 50  # less is the first light between two slow polls, not an outage
 GAP_SETTLE_SECONDS: Final = 120  # Home Assistant writes its own rows 10 s after the hour; never race it
 CURVE_RETRY_SECONDS: Final = 300  # after a curve read without data
+FILL_ATTEMPTS: Final = 3  # each try reads the whole curve again; a locked database is usually free within minutes
 CURVE_ERROR_SHARE: Final = 0.15  # curve against counter; whole days differed by at most 3%, single hours by up to 22%
 CURVE_ERROR_WH: Final = 300  # on top, for the samples at both ends of a short gap
