@@ -9,6 +9,7 @@ FIRMWARE_READ_ONCE: Final = False  # power and safety firmware read a placeholde
 DOMAIN: Final = "delta_m_series"
 CONF_KEY: Final = "key"  # discovery key: model prefix and the advertised 4-digit suffix
 CONF_MODEL: Final = "model"
+CONF_PAUSED: Final = "paused"  # an entry option, because options are known before the first connect after a restart
 POLL_INTERVAL_SECONDS: Final = (
     30  # held polls were answered every time at 30 s; a failed poll drops the link, so the next one reconnects
 )

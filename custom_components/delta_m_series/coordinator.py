@@ -2,7 +2,6 @@
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -12,12 +11,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, sun
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
 from homeassistant.util import dt as dt_util
 
 from .client import DeltaClient
 from .const import (
     CONF_MODEL,
+    CONF_PAUSED,
     DOMAIN,
     EVENT_LOG_KEYS,
     EVENT_LOG_SECONDS,
@@ -35,34 +36,13 @@ from .const import (
     ZIGBEE_KEYS,
     ZIGBEE_SECONDS,
 )
+from .data import InverterData, device_info
 from .event_log import decode_log
 from .firmware import firmware_line, replaces
 from .guards import LifetimeGuard, TodayGuard
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class InverterData:
-    """One poll's readings; field names equal the keys in MODEL_KEYS."""
-
-    lifetime_energy: int | None
-    today_energy: int | None
-    ac_power: int | None
-    ac_voltage: int | None
-    ac_current: float | None
-    ac_frequency: float | None
-    pv1_voltage: int | None
-    pv1_current: float | None
-    pv2_voltage: int | None
-    pv2_current: float | None
-    pv_power: int | None
-    status_code: int | None
-    error_code: int | None
-    pv3_voltage: int | None = None  # M8 only: the M4 is never asked
-    pv3_current: float | None = None
-
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
 
@@ -78,8 +58,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             _LOGGER,
             config_entry=entry,
             name=entry.title,
-            update_interval=timedelta(seconds=POLL_INTERVAL_SECONDS),
+            update_interval=None if client.paused else timedelta(seconds=POLL_INTERVAL_SECONDS),
         )
+        self.last_update_success = not client.paused  # a paused inverter is not newly unavailable after a restart
         self.client = client
         self._keys = MODEL_KEYS[entry.data[CONF_MODEL]]
         self._nak_streak = 0
@@ -92,6 +73,31 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self.zigbee: dict[str, Any] = {}  # the last ZigBee read
         self._due: dict[str, datetime] = {}  # next read of each extra group, by its first key
         self._failing: set[str] = set()  # extra groups whose last read failed
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """The inverter's device page, shared by every platform."""
+        return device_info(self.config_entry, self.client.serial)
+
+    async def async_set_paused(self, paused: bool) -> None:
+        """Release the inverter for another app, or take polling up again on the next advert."""
+        if not paused and not self.client.paused:
+            return  # nothing to resume, and the night interval must stay
+        self.hass.config_entries.async_update_entry(self.config_entry, options={**self.config_entry.options, CONF_PAUSED: paused})
+        if paused:
+            self.update_interval = None
+            await self.client.async_pause()
+            self.last_update_success = False
+        else:
+            self.client.paused = False
+            self._due, self.zigbee = {}, {}  # a cut-off read is due again, and the old link state is not current
+            self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
+            # Not eager: the service call must not wait for a connect.
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_refresh(), name=f"{self.name} resume refresh", eager_start=False
+            )
+        _LOGGER.debug("%s %s", "Paused" if paused else "Resumed", self.name)
+        self.async_update_listeners()
 
     def seed(self, key: str, value: int) -> None:
         """Continue an energy guard from the value stored before a restart."""

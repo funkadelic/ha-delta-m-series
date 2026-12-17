@@ -163,3 +163,19 @@ def state_of(hass: HomeAssistant, key: str, serial: str = SERIAL) -> State:
     state = hass.states.get(entity_id)
     assert state is not None
     return state
+
+
+def switch_of(hass: HomeAssistant, serial: str = SERIAL) -> State:
+    """The state of the Pause polling switch, found through its unique_id."""
+    entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{serial}_pause")
+    assert entity_id is not None, "no pause switch registered"
+    state = hass.states.get(entity_id)
+    assert state is not None
+    return state
+
+
+async def set_pause(hass: HomeAssistant, on: bool, serial: str = SERIAL) -> None:
+    """Turn the switch on or off through its service and wait for the call to return."""
+    await hass.services.async_call(
+        "switch", "turn_on" if on else "turn_off", {"entity_id": switch_of(hass, serial).entity_id}, blocking=True
+    )

@@ -5,12 +5,11 @@ from typing import Any, override
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_MODEL, DOMAIN, MODEL_KEYS
+from .const import CONF_MODEL, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
 
@@ -38,13 +37,7 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
         self.entity_description = description
         serial = coordinator.client.serial
         self._attr_unique_id = f"{serial}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, serial)},
-            manufacturer="Delta Electronics",
-            model=coordinator.config_entry.data[CONF_MODEL],
-            name=coordinator.config_entry.title,
-            serial_number=serial,
-        )
+        self._attr_device_info = coordinator.device_info
 
     @override
     async def async_added_to_hass(self) -> None:

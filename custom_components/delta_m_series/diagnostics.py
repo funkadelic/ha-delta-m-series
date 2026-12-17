@@ -33,6 +33,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: DeltaCo
         "firmware": device.sw_version if device is not None else None,
         "polling": {
             "interval_seconds": coordinator.update_interval.total_seconds() if coordinator.update_interval else None,
+            "paused": coordinator.client.paused,
             "last_poll_ok": coordinator.last_update_success,
             "last_error": None if coordinator.last_update_success else _cause(coordinator.last_exception),
             "connections": coordinator.client.link_count,
@@ -55,6 +56,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: DeltaCo
 
 async def _read(entry: DeltaConfigEntry, keys: Sequence[str]) -> tuple[dict[str, Any], str | None]:
     """Read one group, so a failure costs only that group; missing values are None."""
+    if entry.runtime_data.client.paused:
+        return dict.fromkeys(keys), "not read: polling is paused"
     try:
         answers = await entry.runtime_data.client.async_read(keys)
     except (BleakError, TimeoutError, ProtocolError) as err:

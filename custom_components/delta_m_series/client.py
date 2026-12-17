@@ -11,7 +11,7 @@ from typing import Any
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
-from bleak_retry_connector import BleakClientWithServiceCache
+from bleak_retry_connector import BleakClientWithServiceCache, BleakNotFoundError
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 
@@ -46,6 +46,7 @@ class DeltaClient:
         self._cancel_idle: CALLBACK_TYPE | None = None
         self._reading: asyncio.Task[Any] | None = None  # the read a stop may cancel
         self._stopped = False
+        self.paused = False  # set by the pause switch: reads are refused until it is cleared
         self.adverts = AdvertWatch()
         self.link_count = 0  # verified links so far; a change means a new connection
 
@@ -60,6 +61,8 @@ class DeltaClient:
         async with self._lock:
             if self._stopped:
                 raise BleakError("client stopped")
+            if self.paused:
+                raise BleakNotFoundError("paused")
             self._stop_idle_timer()
             self._reading = asyncio.current_task()
             try:
@@ -77,6 +80,14 @@ class DeltaClient:
     async def async_stop(self) -> None:
         """End a running read, whoever started it, and disconnect for good so the inverter's single slot is free."""
         self._stopped = True
+        await self._release()
+
+    async def async_pause(self) -> None:
+        """Refuse reads from now on, end a running one and free the inverter's single slot."""
+        self.paused = True
+        await self._release()
+
+    async def _release(self) -> None:
         if self._reading not in (None, asyncio.current_task()):
             self._reading.cancel()
         async with self._lock:
