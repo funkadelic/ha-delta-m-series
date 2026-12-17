@@ -3,6 +3,12 @@
 ## [0.4.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
+### What's new
+
+- The new Last event sensor shows when the inverter last logged a fault or warning. Its details hold the last 20 events, the same list M Professional shows as System Log. The README has a dashboard card that shows them as a table.
+- New ZigBee status, signal and PAN ID sensors show the inverter's link to its gateway, such as Tesla's.
+- You can download a diagnostics file from the inverter's device page and attach it to a bug report. It leaves out the serial number and the Bluetooth and ZigBee addresses.
+
 ### Added
 
 * show the inverter's event log and ZigBee link ([#16](https://github.com/funkadelic/ha-delta-m-series/issues/16)) ([af1d49c](https://github.com/funkadelic/ha-delta-m-series/commit/af1d49c8aeaaf9f47b16a943edeb5d0f8f85c7fd))
