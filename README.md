@@ -65,6 +65,10 @@ content: |-
 
 An event the integration can't name yet shows its raw bytes instead. An event without a readable date shows `unknown` as its time, and the **Last event** sensor skips it.
 
+### Pause polling
+
+Each inverter has a **Pause polling** switch on its device page. Turn it on and Home Assistant disconnects from that inverter and stays away until you turn it off. Use it when you want to connect with Delta's M Professional or M Tool app, because the inverter accepts one Bluetooth connection at a time and Home Assistant normally holds it. [Using the M Professional or M Tool app](#using-the-m-professional-or-m-tool-app) covers what the sensors show during a pause.
+
 ### Diagnostics
 
 Choose **Download diagnostics** on the inverter's device page (**Settings > Devices & services > Delta M-Series**, then the inverter) to get a file for troubleshooting. Home Assistant reads the inverter right away for it. The file holds:
