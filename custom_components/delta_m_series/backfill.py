@@ -24,7 +24,7 @@ from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
 from .const import CURVE_ERROR_SHARE, CURVE_ERROR_WH, DOMAIN
 from .gaps import Gap
-from .power_curve import floor_hour, hourly_energy, timed
+from .power_curve import SAMPLE_INTERVAL, floor_hour, hourly_energy, timed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,6 +65,18 @@ def power_rows(gap: Gap, rows: Sequence[StatisticsRow], samples: Sequence[int], 
         for hour, watts in hours.items()
         if floor_hour(gap.start) <= hour < floor_hour(gap.end) and hour not in known and max(watts) > 0  # no rows at night
     ]
+
+
+def fine_power_rows(gap: Gap, rows: Sequence[StatisticsRow], samples: Sequence[int], end: datetime) -> list[StatisticData]:
+    """One row per sample, on Home Assistant's 5-minute marks, where the gap left none."""
+    known = {_start(row) for row in rows}
+    filled = []
+    for start, watts in timed(samples, end):
+        middle = start + SAMPLE_INTERVAL / 2
+        mark = middle - (middle - floor_hour(middle)) % SAMPLE_INTERVAL
+        if gap.start < mark + SAMPLE_INTERVAL <= gap.end and mark not in known and watts > 0:  # no rows at night
+            filled.append(StatisticData(start=mark, mean=watts, min=watts, max=watts))
+    return filled
 
 
 def _in_unit(rows: list[StatisticData], metadata: StatisticMetaData) -> list[StatisticData]:
@@ -124,4 +136,26 @@ async def _fill(hass: HomeAssistant, serial: str, gap: Gap, samples: Sequence[in
         filled[power] = power_rows(gap, rows.get(power, []), samples, end)
     for entity_id, new in filled.items():
         async_import_statistics(hass, metadata[entity_id][1], _in_unit(new, metadata[entity_id][1]))
+    if power in metadata:
+        try:
+            await _fill_fine_power(hass, power, metadata[power][1], gap, samples, end)
+        except Exception as err:
+            _LOGGER.info("Filled only the hours of %s, not its 5-minute statistics: %s", power, err)
     _LOGGER.info("Filled the statistics from %s to %s: %s Wh", gap.start, gap.end, gap.missed_wh)
+
+
+async def _fill_fine_power(
+    hass: HomeAssistant, power: str, metadata: StatisticMetaData, gap: Gap, samples: Sequence[int], end: datetime
+) -> None:
+    """Fill the 5-minute averages, which the Energy dashboard's power graph shows for the last days.
+
+    Home Assistant's public import takes whole hours only, so this uses the recorder's own and may break with an update.
+    """
+    from homeassistant.components.recorder.db_schema import StatisticsShortTerm
+
+    recorder = get_instance(hass)
+    rows = await recorder.async_add_executor_job(
+        statistics_during_period, hass, gap.start - SAMPLE_INTERVAL, gap.end, {power}, "5minute", _UNITS, {"mean"}
+    )
+    new = _in_unit(fine_power_rows(gap, rows.get(power, []), samples, end), metadata)
+    recorder.async_import_statistics(metadata, new, StatisticsShortTerm)

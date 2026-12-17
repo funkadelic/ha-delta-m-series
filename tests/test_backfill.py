@@ -1,13 +1,16 @@
 """Outages filled in Home Assistant's statistics, against a real in-memory recorder."""
 
+import logging
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import Recorder, get_instance
+from homeassistant.components.recorder.db_schema import Statistics
 from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
@@ -15,6 +18,9 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache_with_extra_data
 from pytest_homeassistant.components.bluetooth import generate_ble_device, patch_all_discovered_devices
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done, do_adhoc_statistics
+
+from custom_components.delta_m_series.backfill import fine_power_rows
+from custom_components.delta_m_series.gaps import Gap
 
 from .captured import CURVE_ECHOES, SERIAL, ack_frame, nak_frame, number_frame
 from .conftest import ADDRESS, NAME, FakeInverter, poll, setup_entry, state_of
@@ -136,6 +142,42 @@ async def test_ac_power_gets_only_the_hours_without_a_row(
     assert (rows["21:00"]["mean"], rows["22:00"]["mean"]) == (pytest.approx(2400), pytest.approx(1200))
 
 
+async def test_the_power_graph_has_no_hole(hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory) -> None:
+    """The Energy dashboard draws recent days from 5-minute rows and ignores hourly ones once a day has any."""
+    await outage(hass, sunny, freezer)
+    before = await hours(hass, "ac_power", "5minute")
+    assert "20:15" in before
+    assert "21:00" not in before
+    await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=20))
+    rows = await hours(hass, "ac_power", "5minute")
+    marks = [START + STEP * n for n in range(2, 52)]  # the sensor's first row to 23:15
+    assert list(rows) == [f"{mark:%H:%M}" for mark in marks]
+    assert {mark: rows[mark] for mark in before} == before
+    filled = [mark for mark in marks if f"{mark:%H:%M}" not in before and mark < START + timedelta(hours=4)]
+    assert len(filled) == 30  # 20:30 to 22:55
+    assert [rows[f"{mark:%H:%M}"]["mean"] for mark in filled] == [watts(mark) for mark in filled]
+
+
+async def test_hours_are_filled_even_if_the_recorder_changes(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The 5-minute rows go through a function Home Assistant does not promise to keep."""
+    caplog.set_level(logging.INFO, logger="custom_components.delta_m_series")
+    await outage(hass, sunny, freezer)
+    real = Recorder.async_import_statistics
+
+    def hourly_only(self: Recorder, metadata: Any, stats: Any, table: type) -> None:
+        if table is not Statistics:
+            raise TypeError("no such table")
+        real(self, metadata, stats, table)
+
+    with patch.object(Recorder, "async_import_statistics", hourly_only):
+        await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=20))
+    assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
+    assert "Filled only the hours of sensor.m4_tl_us_7890_ac_power" in caplog.text
+    assert set(await hours(hass, "ac_power")) == {"19:00", "20:00", "21:00", "22:00"}
+
+
 async def test_statistics_in_another_unit_stay_in_it(
     hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -237,3 +279,11 @@ async def test_sensors_without_statistics_are_skipped(
     assert curve_reads(sunny) == 1
     assert await hours(hass, "lifetime_energy") == await hours(hass, "ac_power") == {}
     assert "Not filling" not in caplog.text
+
+
+def test_fine_rows_start_on_home_assistants_marks() -> None:
+    """The recorder looks its 5-minute rows up by exact start time, and a curve is never read on the mark."""
+    end = START + timedelta(hours=1, minutes=2, seconds=20)
+    gap = Gap(START + timedelta(minutes=12), START + timedelta(minutes=41), 0, 500)
+    rows = fine_power_rows(gap, [], [1000] * 12, end)
+    assert [row["start"] for row in rows] == [START + timedelta(minutes=minute) for minute in (10, 15, 20, 25, 30, 35)]
