@@ -19,6 +19,7 @@ from .client import DeltaClient
 from .const import (
     CONF_MODEL,
     CONF_PAUSED,
+    CURVE_RETRY_SECONDS,
     DOMAIN,
     EVENT_LOG_KEYS,
     EVENT_LOG_SECONDS,
@@ -39,7 +40,9 @@ from .const import (
 from .data import InverterData, device_info
 from .event_log import decode_log
 from .firmware import firmware_line, replaces
+from .gaps import GapTracker
 from .guards import LifetimeGuard, TodayGuard
+from .power_curve import CURVE_KEYS, CURVE_SAMPLES, decode_curve
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,6 +69,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
+        self._gaps = GapTracker()
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
@@ -99,10 +103,11 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         _LOGGER.debug("%s %s", "Paused" if paused else "Resumed", self.name)
         self.async_update_listeners()
 
-    def seed(self, key: str, value: int) -> None:
-        """Continue an energy guard from the value stored before a restart."""
+    def seed(self, key: str, value: int, at: datetime) -> None:
+        """Continue an energy guard from the value stored before a restart, last changed at `at`."""
         if key == "lifetime_energy":
             self._lifetime.seed(value)
+            self._gaps.note(value, at)
         else:
             self._today.seed(value)
 
@@ -131,12 +136,16 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         # Not night yet: a stray NAK must not blank the live readings.
         if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
             values.update((key, getattr(last, key)) for key in LIVE_KEYS)
-        values["lifetime_energy"] = self._lifetime.check(values["lifetime_energy"], dt_util.utcnow())
+        read = values["lifetime_energy"]
+        values["lifetime_energy"] = self._lifetime.check(read, dt_util.utcnow())
+        if read is not None and read == values["lifetime_energy"]:
+            self._gaps.note(read, dt_util.utcnow())
         values["today_energy"] = self._today.check(values["today_energy"])
         data = InverterData(**values)
         await self._read_firmware()
         await self._read_events()
         await self._read_zigbee()
+        await self._fill_gaps()
         return data
 
     async def _read_firmware(self) -> None:
@@ -173,6 +182,20 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         answers = await self._read_extra(ZIGBEE_KEYS, ZIGBEE_SECONDS)
         if answers is not None:
             self.zigbee = answers
+
+    async def _fill_gaps(self) -> None:
+        """Fill outages in the statistics from the inverter's own curve; a failure never fails the poll."""
+        gaps = self._gaps.settled(dt_util.utcnow())
+        if not gaps or "recorder" not in self.hass.config.components:
+            return
+        answers = await self._read_extra(CURVE_KEYS, CURVE_RETRY_SECONDS)
+        if not answers or None in answers.values():
+            return  # asked again later, until the gap has left the curve
+        from .backfill import async_fill_gaps  # needs the recorder's own packages
+
+        self._gaps.forget(gaps)
+        samples = decode_curve([answers[key] for key in CURVE_KEYS[3:]], CURVE_SAMPLES)
+        await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow())
 
     async def _read_extra(self, keys: Sequence[str], seconds: int) -> dict[str, Any] | None:
         """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""

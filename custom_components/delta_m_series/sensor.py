@@ -45,11 +45,11 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
         # Once this reading has landed, an older stored value must not replace it.
         if self.entity_description.device_class is not SensorDeviceClass.ENERGY or self.native_value is not None:
             return
-        last = await self.async_get_last_sensor_data()
+        last, state = await self.async_get_last_sensor_data(), await self.async_get_last_state()
         lowest = 1 if self.entity_description.key == "lifetime_energy" else 0  # today's energy is 0 until dawn
-        if last is not None and type(last.native_value) is int and last.native_value >= lowest:
+        if last is not None and state is not None and type(last.native_value) is int and last.native_value >= lowest:
             self._restored = last.native_value
-            self.coordinator.seed(self.entity_description.key, last.native_value)
+            self.coordinator.seed(self.entity_description.key, last.native_value, state.last_updated)
 
     @property
     @override

@@ -40,6 +40,14 @@ This is an M8-TL-US on its device page:
 - **Today's energy** resets at midnight on the inverter. It can take up to about an hour for the reset to show.
 - The ZigBee sensors are read every 5 minutes by day and about every 30 minutes at night, and the event log once an hour.
 
+### Outages
+
+The inverter keeps producing while Home Assistant can't reach it, for example during a pause or a restart, and it stores its own power curve. Once the connection is back, the integration reads that curve and fills the missing hours of Lifetime energy and AC power in Home Assistant's long-term statistics. The Energy dashboard then shows the production in the hours it happened, not all at once.
+
+- It covers outages of 10 minutes to 16 hours. Longer ones stay as they are.
+- The inverter stores one sample every 5 minutes without a time, so energy near the edge of an hour can land in the hour next to it.
+- Today's energy and the detailed history graphs are not filled.
+
 ### Event log
 
 The inverter keeps its last 20 events, the same list M Professional shows as System Log. The **Last event** sensor shows when the newest one happened, and its `events` attribute holds the whole list. Home Assistant reads the log once an hour, so a new event can take that long to appear. The times come from the inverter's own clock, read as Home Assistant's time zone.

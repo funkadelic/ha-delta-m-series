@@ -1,0 +1,50 @@
+"""Remember the outages in which the inverter kept producing while nothing was read."""
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from .const import GAP_MIN_SECONDS, GAP_SETTLE_SECONDS
+from .power_curve import CURVE_SPAN
+
+_LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Gap:
+    """Two good readings of lifetime energy with an outage between them."""
+
+    start: datetime
+    end: datetime
+    start_wh: int
+    end_wh: int
+
+    @property
+    def missed_wh(self) -> int:
+        return self.end_wh - self.start_wh
+
+
+class GapTracker:
+    """Turns lifetime readings into gaps, and holds each until it is filled."""
+
+    def __init__(self) -> None:
+        self._last: tuple[datetime, int] | None = None
+        self._gaps: list[Gap] = []
+
+    def note(self, value: int, now: datetime) -> None:
+        """Take an accepted reading, or the one stored before a restart with the time it was read."""
+        if self._last is not None:
+            at, before = self._last
+            if now - at > timedelta(seconds=GAP_MIN_SECONDS) and value > before:
+                self._gaps.append(Gap(at, now, before, value))
+        self._last = (now, value)
+
+    def settled(self, now: datetime) -> list[Gap]:
+        """Gaps old enough that Home Assistant has written its own statistics for them, and still in the curve."""
+        for gap in [gap for gap in self._gaps if gap.start < now - CURVE_SPAN]:
+            _LOGGER.info("Not filling the outage from %s to %s: the inverter's curve no longer covers it", gap.start, gap.end)
+            self._gaps.remove(gap)
+        return [gap for gap in self._gaps if now - gap.end >= timedelta(seconds=GAP_SETTLE_SECONDS)]
+
+    def forget(self, gaps: list[Gap]) -> None:
+        self._gaps = [gap for gap in self._gaps if gap not in gaps]

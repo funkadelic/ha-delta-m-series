@@ -51,3 +51,10 @@ RESTART_RISE_HOURS: Final = 30 * 24  # most rated-power hours a first reading af
 RESTART_CONFIRM_READS: Final = 10  # agreeing, rising readings that override that limit; about 5 minutes at the 30 s poll
 # Blank at night. PV power is left out: it keeps answering with a real 0 W all night.
 LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency", *PV_KEYS, *PV3_KEYS)
+
+# Filling an outage from the stored power curve.
+GAP_MIN_SECONDS: Final = 600  # two 5-minute samples; a shorter outage is not worth filling
+GAP_SETTLE_SECONDS: Final = 120  # Home Assistant writes its own rows 10 s after the hour; never race it
+CURVE_RETRY_SECONDS: Final = 300  # after a curve read without data
+CURVE_ERROR_SHARE: Final = 0.15  # curve against counter; whole days differed by at most 3%, single hours by up to 22%
+CURVE_ERROR_WH: Final = 300  # on top, for the samples at both ends of a short gap
