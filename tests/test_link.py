@@ -14,7 +14,7 @@ from custom_components.delta_m_series.client import BY_KEY
 from custom_components.delta_m_series.const import POLL_INTERVAL_SECONDS
 
 from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES
-from .conftest import FakeInverter, poll, setup_entry, state_of
+from .conftest import FakeInverter, poll, setup_entry, state_of, wh_of
 
 BAD_CRC = M4_DAY_REPLIES["ac_power"].replace("2b 03", "2c 03")
 
@@ -100,7 +100,7 @@ async def test_drop_mid_poll_fails_the_poll_at_once(
     await hass.async_block_till_done(wait_background_tasks=True)
     for key in ("ac_power", "ac_current"):
         assert state_of(hass, key).state == "unavailable"
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
 
     fake_inverter.drop_on = None
     await poll(hass, freezer)

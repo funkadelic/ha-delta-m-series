@@ -20,7 +20,7 @@ from pytest_homeassistant.components.bluetooth import generate_ble_device, patch
 
 from custom_components.delta_m_series.const import FILL_ATTEMPTS, REQUEST_TIMEOUT_SECONDS
 
-from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, state_of
+from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, state_of, wh_of
 from .test_backfill import START, STEP, advance, counter, curve_reads, hours, outage, produce, run
 
 
@@ -55,7 +55,7 @@ async def test_the_poll_does_not_wait_for_the_curve(
             for _ in range(10):
                 await asyncio.sleep(0)
             assert curve_reads(sunny) == 1
-            assert state_of(hass, "lifetime_energy").state == str(counter(dt_util.utcnow()))
+            assert wh_of(hass, "lifetime_energy") == str(counter(dt_util.utcnow()))
         finally:  # let the curve read time out
             freezer.tick(timedelta(seconds=REQUEST_TIMEOUT_SECONDS + 1))
             async_fire_time_changed(hass)

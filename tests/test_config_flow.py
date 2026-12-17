@@ -13,7 +13,7 @@ from pytest_homeassistant.components.bluetooth import generate_advertisement_dat
 from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN
 
 from .captured import SERIAL
-from .conftest import ADDRESS, KEY, MODEL, NAME, NEW_ADDRESS, TITLE, FakeInverter, inject_advert, state_of
+from .conftest import ADDRESS, KEY, MODEL, NAME, NEW_ADDRESS, TITLE, FakeInverter, inject_advert, state_of, wh_of
 
 
 def service_info(address: str = ADDRESS, name: str = NAME) -> BluetoothServiceInfoBleak:
@@ -59,7 +59,7 @@ async def test_discover_by_name_creates_entry_and_readings(hass: HomeAssistant, 
     assert entry.state is ConfigEntryState.LOADED
     assert entry.unique_id == SERIAL
     lifetime = state_of(hass, "lifetime_energy")
-    assert lifetime.state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
     assert lifetime.attributes["friendly_name"] == "M4-TL-US 7890 Lifetime energy"
 
 

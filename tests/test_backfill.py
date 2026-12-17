@@ -25,7 +25,7 @@ from custom_components.delta_m_series.backfill import fine_power_rows, measured_
 from custom_components.delta_m_series.gaps import Gap
 
 from .captured import CURVE_ECHOES, SERIAL, ack_frame, nak_frame, number_frame
-from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, poll, setup_entry, state_of
+from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, poll, setup_entry, state_of, wh_of
 
 START = datetime(2026, 12, 11, 19, 0, tzinfo=UTC)  # 11:00 at HA's test home
 STEP = timedelta(minutes=5)
@@ -223,7 +223,9 @@ async def restart(hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDa
     recorder = get_instance(hass)
     ids = {last.entity_id, power}
     metadata = await recorder.async_add_executor_job(lambda: get_metadata(hass, statistic_ids=ids))
-    energy = {"state": counter(START + STEP * 16), "sum": counter(START + STEP * 16) - first["state"] + first["sum"]}
+    # hours() reads in Wh, the sensor's statistics are kept in kWh.
+    now = counter(START + STEP * 16)
+    energy = {"state": now / 1000, "sum": (now - first["state"] + first["sum"]) / 1000}
     for entity_id, values in ((last.entity_id, energy), (power, {"mean": 900, "min": 900, "max": 900})):
         fine = [{"start": START + STEP * n, **values} for n in range(16, 49)]
         recorder.async_import_statistics(metadata[entity_id][1], fine, StatisticsShortTerm)
@@ -280,7 +282,7 @@ async def test_the_time_of_the_last_reading_is_stored(
     await async_get(hass).async_dump_states()
     stored = {item["state"]["entity_id"]: item["extra_data"] for item in hass_storage["core.restore_state"]["data"]}
     assert stored[last.entity_id]["read_at"] == (START + timedelta(minutes=10)).isoformat()
-    assert stored[last.entity_id]["read_value"] == stored[last.entity_id]["native_value"] == int(last.state)
+    assert stored[last.entity_id]["read_value"] == stored[last.entity_id]["native_value"] == int(wh_of(hass, "lifetime_energy"))
 
 
 async def unchanged_after_return(
@@ -320,7 +322,7 @@ async def test_rejected_readings_are_no_outage(
     await run(hass, sunny, freezer, START + timedelta(minutes=40))
     monkeypatch.undo()
     await run(hass, sunny, freezer, START + timedelta(minutes=60))
-    assert state_of(hass, "lifetime_energy").state == str(counter(START + timedelta(minutes=60)))
+    assert wh_of(hass, "lifetime_energy") == str(counter(START + timedelta(minutes=60)))
     assert curve_reads(sunny) == 0
 
 
@@ -376,7 +378,7 @@ async def test_a_busy_recorder_does_not_hold_back_readings(
     with patch.object(Recorder, "async_block_till_done", lambda _self: free.wait()):
         await advance(hass, sunny, freezer, until)
         assert curve_reads(sunny) == 1
-        assert state_of(hass, "lifetime_energy").state == str(counter(until))
+        assert wh_of(hass, "lifetime_energy") == str(counter(until))
         free.set()
         await hass.async_block_till_done(wait_background_tasks=True)
     assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)

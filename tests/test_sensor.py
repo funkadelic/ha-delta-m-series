@@ -16,10 +16,11 @@ from .captured import (
     M4_PV_NIGHT_REPLIES,
     M4_PV_STATES,
     REGISTER_REFUSED,
+    SERIAL,
     ack_frame,
     nak_frame,
 )
-from .conftest import FakeInverter, poll, setup_entry, state_of
+from .conftest import FakeInverter, poll, setup_entry, state_of, wh_of
 
 AC_KEYS = ("ac_power", "ac_voltage", "ac_current", "ac_frequency")
 
@@ -32,13 +33,13 @@ async def test_night_ac_unavailable_energy_held(
     await setup_entry(hass)
     for key in AC_KEYS:
         assert state_of(hass, key).state == "unavailable"
-    assert state_of(hass, "lifetime_energy").state == "26299280"
-    assert state_of(hass, "today_energy").state == "1299"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
+    assert wh_of(hass, "today_energy") == "1299"
 
     fake_inverter.replies.update(M4_DAY_REPLIES)
     await poll(hass, freezer)
     for key, value in M4_DAY_VALUES.items():
-        assert float(state_of(hass, key).state) == value
+        assert float(wh_of(hass, key) if "energy" in key else state_of(hass, key).state) == value
 
 
 async def test_night_failed_poll_keeps_energy(
@@ -50,8 +51,8 @@ async def test_night_failed_poll_keeps_energy(
     await poll(hass, freezer)
     for key in AC_KEYS:
         assert state_of(hass, key).state == "unavailable"
-    assert state_of(hass, "lifetime_energy").state == "26299280"
-    assert state_of(hass, "today_energy").state == "1299"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
+    assert wh_of(hass, "today_energy") == "1299"
 
 
 async def test_night_energy_unknown_before_first_value(
@@ -60,17 +61,17 @@ async def test_night_energy_unknown_before_first_value(
     """With no good energy value yet, nothing may be invented: unknown after a poll, unavailable after a failure."""
     fake_inverter.replies["lifetime_energy"] = nak_frame("lifetime_energy")
     await setup_entry(hass)
-    assert state_of(hass, "lifetime_energy").state == "unknown"
-    assert state_of(hass, "today_energy").state == "1299"
+    assert wh_of(hass, "lifetime_energy") == "unknown"
+    assert wh_of(hass, "today_energy") == "1299"
 
     fake_inverter.errors["ac_voltage"] = BleakError("not connected")
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "unavailable"
+    assert wh_of(hass, "lifetime_energy") == "unavailable"
 
     del fake_inverter.errors["ac_voltage"]
     fake_inverter.replies.update(M4_DAY_REPLIES)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
 
 
 async def test_stray_nak_keeps_live_readings_until_night(
@@ -180,3 +181,13 @@ async def test_a_refused_pv_power_read_costs_no_other_reading(
     assert state_of(hass, "ac_power").state == "1003"
     assert state_of(hass, "status_code").state == "0"
     assert len(fake_inverter.connections) == 1
+
+
+async def test_energy_sensors_default_to_kwh_and_stay_wh_where_already_added(
+    hass: HomeAssistant, fake_inverter: FakeInverter
+) -> None:
+    """A new sensor reports kWh; one whose registry entry already holds Wh stays in Wh."""
+    er.async_get(hass).async_get_or_create("sensor", "delta_m_series", f"{SERIAL}_lifetime_energy", unit_of_measurement="Wh")
+    await setup_entry(hass)
+    assert state_of(hass, "lifetime_energy").attributes["unit_of_measurement"] == "Wh"
+    assert state_of(hass, "today_energy").attributes["unit_of_measurement"] == "kWh"

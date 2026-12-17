@@ -23,8 +23,8 @@ from .conftest import ADDRESS, KEY, MODEL, FakeInverter, inject_advert, poll, se
 from .test_advert_recovery import fail_poll
 
 DAY_STATES = [
-    ("lifetime_energy", "26299280", "Wh"),
-    ("today_energy", "1299", "Wh"),
+    ("lifetime_energy", "26299.28", "kWh"),
+    ("today_energy", "1.299", "kWh"),
     ("ac_power", "1003", "W"),
     ("ac_voltage", "244", "V"),
     ("ac_current", "4.4", "A"),

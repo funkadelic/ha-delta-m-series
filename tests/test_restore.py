@@ -14,7 +14,7 @@ from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache_with
 from custom_components.delta_m_series.client import DeltaClient
 
 from .captured import SERIAL, ack_frame, nak_frame
-from .conftest import FakeInverter, poll, setup_entry, state_of
+from .conftest import FakeInverter, poll, setup_entry, state_of, wh_of
 from .test_sensor import AC_KEYS
 
 ENERGY_KEYS = ("lifetime_energy", "today_energy")
@@ -44,8 +44,8 @@ async def test_restart_out_of_range_shows_stored_energy(
     await restart(hass, entry)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.LOADED
-    assert state_of(hass, "lifetime_energy").state == "26299280"
-    assert state_of(hass, "today_energy").state == "1299"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
+    assert wh_of(hass, "today_energy") == "1299"
     for key in AC_KEYS:
         assert state_of(hass, key).state == "unavailable"
     assert not [r for r in caplog.records if r.name.startswith("custom_components") and r.levelno >= logging.WARNING]
@@ -63,8 +63,8 @@ async def test_first_read_is_checked_against_stored_energy(hass: HomeAssistant, 
     await restart(hass, entry, {"lifetime_energy": 26299280, "today_energy": 1299})
     await hass.async_block_till_done(wait_background_tasks=True)
     assert state_of(hass, "ac_power").state == "1003"
-    assert state_of(hass, "lifetime_energy").state == "26299280"
-    assert state_of(hass, "today_energy").state == "1299"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
+    assert wh_of(hass, "today_energy") == "1299"
 
 
 def lifetime(value: int) -> str:
@@ -82,10 +82,10 @@ async def test_first_reading_after_a_restart_may_jump_but_the_next_may_not(
     fake_inverter.replies["lifetime_energy"] = lifetime(26309280)
     await restart(hass, entry, STORED)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert state_of(hass, "lifetime_energy").state == "26309280"
+    assert wh_of(hass, "lifetime_energy") == "26309280"
     fake_inverter.replies["lifetime_energy"] = lifetime(26319280)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26309280"
+    assert wh_of(hass, "lifetime_energy") == "26309280"
 
 
 async def test_absurd_first_reading_after_a_restart_is_not_kept(
@@ -96,10 +96,10 @@ async def test_absurd_first_reading_after_a_restart_is_not_kept(
     fake_inverter.replies["lifetime_energy"] = lifetime(26299280 + 5000000)
     await restart(hass, entry, STORED)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
     fake_inverter.replies["lifetime_energy"] = lifetime(26299290)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299290"
+    assert wh_of(hass, "lifetime_energy") == "26299290"
 
 
 @pytest.mark.parametrize("bad", [-5, None, True, 12.5, "26299280"])
@@ -120,8 +120,8 @@ async def test_stored_zero_today_shows_until_production_starts(hass: HomeAssista
     fake_inverter.connect_error = BleakNotFoundError("asleep")
     await restart(hass, entry, {"lifetime_energy": 0, "today_energy": 0})
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert state_of(hass, "today_energy").state == "0"
-    assert state_of(hass, "lifetime_energy").state == "unavailable"
+    assert wh_of(hass, "today_energy") == "0"
+    assert wh_of(hass, "lifetime_energy") == "unavailable"
 
 
 async def test_stored_zero_today_seeds_the_guard(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
@@ -130,7 +130,7 @@ async def test_stored_zero_today_seeds_the_guard(hass: HomeAssistant, fake_inver
     fake_inverter.replies["today_energy"] = nak_frame("today_energy")
     await restart(hass, entry, {"lifetime_energy": 26299280, "today_energy": 0})
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert state_of(hass, "today_energy").state == "0"
+    assert wh_of(hass, "today_energy") == "0"
 
 
 async def test_nothing_stored_shows_no_number(
@@ -154,7 +154,7 @@ async def test_first_read_starts_after_the_restore(hass: HomeAssistant, fake_inv
     seen: list[str] = []
 
     async def read(_self: DeltaClient, _keys: object) -> dict[str, object]:
-        seen.append(state_of(hass, "lifetime_energy").state)
+        seen.append(wh_of(hass, "lifetime_energy"))
         raise BleakNotFoundError("asleep")
 
     with patch.object(DeltaClient, "async_read", read):
@@ -172,8 +172,8 @@ async def test_stored_value_never_replaces_a_fresh_read(
     await restart(hass, entry, {"lifetime_energy": 27000000, "today_energy": 6660})
     await hass.async_block_till_done(wait_background_tasks=True)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299280"
-    assert state_of(hass, "today_energy").state == "1299"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
+    assert wh_of(hass, "today_energy") == "1299"
 
 
 async def test_stored_lifetime_counts_when_the_first_read_has_none(
@@ -186,7 +186,7 @@ async def test_stored_lifetime_counts_when_the_first_read_has_none(
     await restart(hass, entry, STORED)
     fake_inverter.replies["lifetime_energy"] = lifetime(5)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
 
 
 async def test_unload_during_the_first_read_releases_the_link(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
@@ -212,5 +212,5 @@ async def test_unreadable_stored_outages_do_not_cost_the_sensor(hass: HomeAssist
     mock_restore_cache_with_extra_data(hass, [(State(entity_id, "0"), stored)])
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert state_of(hass, "lifetime_energy").state != "unavailable"
+    assert wh_of(hass, "lifetime_energy") != "unavailable"
     assert entry.runtime_data.gaps.pending == ()
