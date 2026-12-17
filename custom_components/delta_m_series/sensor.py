@@ -1,6 +1,6 @@
 """Sensors for one Delta M-series inverter."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, override
 
@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_MODEL, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
+from .gaps import Gap
 
 PARALLEL_UPDATES = 0
 
@@ -75,14 +76,16 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
 
 @dataclass
 class ReadingStoredData(SensorExtraStoredData):
-    """The value to restore, plus the last accepted reading and its time."""
+    """The value to restore, plus the last accepted reading and its time, and the outages not filled yet."""
 
     reading: tuple[datetime, int] | None
+    gaps: tuple[Gap, ...]
 
     @override
     def as_dict(self) -> dict[str, Any]:
         at, value = self.reading or (None, None)
-        return super().as_dict() | {"read_at": at and at.isoformat(), "read_value": value}
+        gaps = [asdict(gap) | {"start": gap.start.isoformat(), "end": gap.end.isoformat()} for gap in self.gaps]
+        return super().as_dict() | {"read_at": at and at.isoformat(), "read_value": value, "gaps": gaps}
 
 
 class LifetimeSensor(DeltaSensor):
@@ -95,13 +98,17 @@ class LifetimeSensor(DeltaSensor):
         if stored is None or self.coordinator.gaps.last is not None:
             return
         data = stored.as_dict()
+        gaps = [Gap(**gap | {key: datetime.fromisoformat(gap[key]) for key in ("start", "end")}) for gap in data.get("gaps", [])]
+        self.coordinator.gaps.restore(gaps)
         if (at := dt_util.parse_datetime(data.get("read_at") or "")) is not None:
             self.coordinator.gaps.note(data["read_value"], at)
 
     @property
     @override
     def extra_restore_state_data(self) -> ReadingStoredData:
-        return ReadingStoredData(self.native_value, self.native_unit_of_measurement, self.coordinator.gaps.last)
+        return ReadingStoredData(
+            self.native_value, self.native_unit_of_measurement, self.coordinator.gaps.last, self.coordinator.gaps.pending
+        )
 
 
 class LastEventSensor(DeltaSensor):

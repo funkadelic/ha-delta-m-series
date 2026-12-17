@@ -205,8 +205,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         except ProtocolError as err:
             _LOGGER.debug("Power curve of %s: %s", self.name, err)
             return
-        self.gaps.forget(gaps)
-        self.gaps.retry(await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow()))
+        self.gaps.filled(gaps, await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow()))
 
     async def _read_extra(self, keys: Sequence[str], seconds: int, read: Reader | None = None) -> dict[str, Any] | None:
         """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""

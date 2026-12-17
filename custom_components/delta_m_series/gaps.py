@@ -50,9 +50,14 @@ class GapTracker:
             self._gaps.remove(gap)
         return [gap for gap in self._gaps if now - gap.end >= timedelta(seconds=GAP_SETTLE_SECONDS)]
 
-    def forget(self, gaps: list[Gap]) -> None:
-        self._gaps = [gap for gap in self._gaps if gap not in gaps]
+    @property
+    def pending(self) -> tuple[Gap, ...]:
+        return tuple(self._gaps)
 
-    def retry(self, gaps: list[Gap]) -> None:
-        """Hold these again after a failure that may pass."""
+    def filled(self, gaps: list[Gap], again: list[Gap]) -> None:
+        """Drop the gaps a fill took, holding again those worth another try."""
+        self._gaps = [gap for gap in self._gaps if gap not in gaps] + again
+
+    def restore(self, gaps: list[Gap]) -> None:
+        """Hold the gaps stored before a restart."""
         self._gaps += gaps

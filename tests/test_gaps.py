@@ -43,7 +43,7 @@ def test_only_the_filled_gaps_are_forgotten() -> None:
     for value, at in ((1000, 0), (1500, 30), (1900, 60)):
         tracker.note(value, minutes(at))
     first, second = tracker.settled(minutes(70))
-    tracker.forget([first])
+    tracker.filled([first], [])
     assert tracker.settled(minutes(70)) == [second]
 
 

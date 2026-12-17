@@ -3,19 +3,22 @@
 import asyncio
 from collections.abc import Generator
 from datetime import timedelta
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.restore_state import async_get
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import async_fire_time_changed
+from pytest_homeassistant.common import async_fire_time_changed, mock_restore_cache_with_extra_data
 from pytest_homeassistant.components.bluetooth import generate_ble_device, patch_all_discovered_devices
 
 from custom_components.delta_m_series.const import REQUEST_TIMEOUT_SECONDS
 
 from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, state_of
-from .test_backfill import START, STEP, counter, curve_reads, outage, produce, run
+from .test_backfill import START, STEP, advance, counter, curve_reads, hours, outage, produce, run
 
 
 @pytest.fixture(autouse=True)
@@ -54,3 +57,23 @@ async def test_the_poll_does_not_wait_for_the_curve(
             freezer.tick(timedelta(seconds=REQUEST_TIMEOUT_SECONDS + 1))
             async_fire_time_changed(hass)
             await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_an_outage_survives_a_restart_before_it_is_written(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    """Home Assistant can stop while the recorder is still busy with the fill."""
+    entry = await outage(hass, sunny, freezer)
+    never = asyncio.Event()
+    with patch.object(Recorder, "async_block_till_done", lambda _self: never.wait()):
+        await advance(hass, sunny, freezer, START + timedelta(hours=4, minutes=15))
+        assert curve_reads(sunny) == 1
+        await async_get(hass).async_dump_states()
+        last = state_of(hass, "lifetime_energy")
+        await hass.config_entries.async_unload(entry.entry_id)
+    stored = {item["state"]["entity_id"]: item["extra_data"] for item in hass_storage["core.restore_state"]["data"]}
+    mock_restore_cache_with_extra_data(hass, [(last, stored[last.entity_id])])
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=30))
+    assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
