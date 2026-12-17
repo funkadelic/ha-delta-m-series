@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .const import GAP_MIN_SECONDS, GAP_SETTLE_SECONDS
+from .const import GAP_MIN_SECONDS, GAP_MIN_WH, GAP_SETTLE_SECONDS
 from .power_curve import CURVE_SPAN
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,16 +28,20 @@ class GapTracker:
     """Turns lifetime readings into gaps, and holds each until it is filled."""
 
     def __init__(self) -> None:
-        self._last: tuple[datetime, int] | None = None
+        self.last: tuple[datetime, int] | None = None  # the newest accepted reading
         self._gaps: list[Gap] = []
 
     def note(self, value: int, now: datetime) -> None:
         """Take an accepted reading, or the one stored before a restart with the time it was read."""
-        if self._last is not None:
-            at, before = self._last
-            if now - at > timedelta(seconds=GAP_MIN_SECONDS) and value > before:
+        if self.last is not None:
+            at, before = self.last
+            if now - at > timedelta(seconds=GAP_MIN_SECONDS) and value - before >= GAP_MIN_WH:
                 self._gaps.append(Gap(at, now, before, value))
-        self._last = (now, value)
+        self.last = (now, value)
+
+    def doubt(self) -> None:
+        """A reading was rejected: the inverter did answer, so the time since the last one is no outage."""
+        self.last = None
 
     def settled(self, now: datetime) -> list[Gap]:
         """Gaps old enough that Home Assistant has written its own statistics for them, and still in the curve."""
@@ -48,3 +52,7 @@ class GapTracker:
 
     def forget(self, gaps: list[Gap]) -> None:
         self._gaps = [gap for gap in self._gaps if gap not in gaps]
+
+    def retry(self, gaps: list[Gap]) -> None:
+        """Hold these again after a failure that may pass."""
+        self._gaps += gaps

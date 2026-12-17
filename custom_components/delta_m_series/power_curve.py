@@ -8,18 +8,20 @@ from typing import Final
 from .protocol import CURVE_READS, ProtocolError
 
 CURVE_KEYS: Final = tuple(read.key for read in CURVE_READS)
+CURVE_PARTS: Final = CURVE_KEYS[3:]  # the first three select the window
 SAMPLE_INTERVAL: Final = timedelta(minutes=5)
 CURVE_SAMPLES: Final = 193  # what the allowlisted window selects
 CURVE_SPAN: Final = SAMPLE_INTERVAL * CURVE_SAMPLES
 _HOUR: Final = timedelta(hours=1)
 
 
-def decode_curve(replies: Iterable[bytes], count: int) -> list[int]:
+def decode_curve(replies: Iterable[bytes], count: int = CURVE_SAMPLES) -> list[int]:
     """Join the data of consecutive replies into count samples, oldest first."""
     data = b"".join(replies)
     if len(data) != 2 * count:
         raise ProtocolError(f"power curve has {len(data)} bytes, expected {2 * count}")
-    return [int.from_bytes(data[start : start + 2], "big") for start in range(0, len(data), 2)]
+    samples = (int.from_bytes(data[start : start + 2], "big") for start in range(0, len(data), 2))
+    return [0 if watts & 0x8000 else watts for watts in samples]  # signed, like the live AC power reading
 
 
 def timed(samples: Sequence[int], end: datetime) -> Iterator[tuple[datetime, int]]:

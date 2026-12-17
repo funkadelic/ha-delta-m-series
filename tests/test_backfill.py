@@ -1,5 +1,6 @@
 """Outages filled in Home Assistant's statistics, against a real in-memory recorder."""
 
+import asyncio
 import logging
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
@@ -10,20 +11,21 @@ import pytest
 from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import Recorder, get_instance
-from homeassistant.components.recorder.db_schema import Statistics
+from homeassistant.components.recorder.db_schema import Statistics, StatisticsShortTerm
 from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.restore_state import async_get
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache_with_extra_data
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, mock_restore_cache_with_extra_data
 from pytest_homeassistant.components.bluetooth import generate_ble_device, patch_all_discovered_devices
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done, do_adhoc_statistics
 
-from custom_components.delta_m_series.backfill import fine_power_rows
+from custom_components.delta_m_series.backfill import fine_power_rows, measured_start, power_rows
 from custom_components.delta_m_series.gaps import Gap
 
 from .captured import CURVE_ECHOES, SERIAL, ack_frame, nak_frame, number_frame
-from .conftest import ADDRESS, NAME, FakeInverter, poll, setup_entry, state_of
+from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, poll, setup_entry, state_of
 
 START = datetime(2026, 12, 11, 19, 0, tzinfo=UTC)  # 11:00 at HA's test home
 STEP = timedelta(minutes=5)
@@ -152,7 +154,8 @@ async def test_the_power_graph_has_no_hole(hass: HomeAssistant, sunny: FakeInver
     rows = await hours(hass, "ac_power", "5minute")
     marks = [START + STEP * n for n in range(2, 52)]  # the sensor's first row to 23:15
     assert list(rows) == [f"{mark:%H:%M}" for mark in marks]
-    assert {mark: rows[mark] for mark in before} == before
+    measured = [mark for mark in before if mark < "20:20"]
+    assert [rows[mark] for mark in measured] == [before[mark] for mark in measured]
     filled = [mark for mark in marks if f"{mark:%H:%M}" not in before and mark < START + timedelta(hours=4)]
     assert len(filled) == 30  # 20:30 to 22:55
     assert [rows[f"{mark:%H:%M}"]["mean"] for mark in filled] == [watts(mark) for mark in filled]
@@ -195,24 +198,75 @@ async def test_statistics_in_another_unit_stay_in_it(
     assert {meta["unit_of_measurement"] for _, meta in metadata.values()} == {"kWh", "kW"}
 
 
-async def test_hours_home_assistant_was_down_are_added(
-    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory
-) -> None:
-    """While Home Assistant is down nobody writes rows at all, and only the restored state tells when that began."""
-    produce(sunny, START)
-    entry = await setup_entry(hass, unique_id=SERIAL)
-    await run(hass, sunny, freezer, START + timedelta(hours=1, minutes=20))
+async def restart(hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory, read_at: datetime) -> None:
+    """Home Assistant down from 20:20 to 23:05, with a last stored reading from read_at."""
     last = state_of(hass, "lifetime_energy")
+    first = (await hours(hass, "lifetime_energy"))["19:00"]
+    power = state_of(hass, "ac_power").entity_id
     await hass.config_entries.async_unload(entry.entry_id)
-    stored = State(last.entity_id, last.state, last.attributes, last_updated=dt_util.utcnow())
-    mock_restore_cache_with_extra_data(hass, [(stored, {"native_value": int(last.state), "native_unit_of_measurement": "Wh"})])
+    await async_wait_recording_done(hass)
+    # At startup the recorder fills its own downtime with the last state.
+    recorder = get_instance(hass)
+    ids = {last.entity_id, power}
+    metadata = await recorder.async_add_executor_job(lambda: get_metadata(hass, statistic_ids=ids))
+    energy = {"state": counter(START + STEP * 16), "sum": counter(START + STEP * 16) - first["state"] + first["sum"]}
+    for entity_id, values in ((last.entity_id, energy), (power, {"mean": 900, "min": 900, "max": 900})):
+        fine = [{"start": START + STEP * n, **values} for n in range(16, 49)]
+        recorder.async_import_statistics(metadata[entity_id][1], fine, StatisticsShortTerm)
+        whole = [{"start": START + timedelta(hours=n), **values} for n in (1, 2, 3)]
+        recorder.async_import_statistics(metadata[entity_id][1], whole, Statistics)
+    stored = {
+        "native_value": counter(read_at),
+        "native_unit_of_measurement": "Wh",
+        "read_at": read_at.isoformat(),
+        "read_value": counter(read_at),
+    }
+    # Its own time is later: a start without the inverter writes the old value again.
+    state = State(last.entity_id, last.state, last.attributes, last_updated=START + timedelta(hours=3))
+    mock_restore_cache_with_extra_data(hass, [(state, stored)])
     freezer.move_to(START + timedelta(hours=4, minutes=5))
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("stale", [0, 25])
+async def test_the_downtime_of_home_assistant_is_filled(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, stale: int
+) -> None:
+    """The stored reading tells when it began; after a crash it can be older than the newest rows, which then win."""
+    produce(sunny, START)
+    entry = await setup_entry(hass, unique_id=SERIAL)
+    await run(hass, sunny, freezer, START + timedelta(hours=1, minutes=20))
+    measured = {mark: row for mark, row in (await hours(hass, "ac_power", "5minute")).items() if mark < "20:15"}
+    before = (await hours(hass, "lifetime_energy"))["19:00"]
+    await restart(hass, entry, freezer, START + timedelta(hours=1, minutes=20 - stale))
     await run(hass, sunny, freezer, START + timedelta(hours=5, minutes=5))
+
     rows = await hours(hass, "lifetime_energy")
-    assert [round(rows[hour]["change"]) for hour in ("20:00", "21:00", "22:00")] == pytest.approx([1300, 2400, 1200], abs=5)
-    assert rows["23:00"]["state"] - rows["19:00"]["state"] == rows["23:00"]["sum"] - rows["19:00"]["sum"]
+    assert rows["19:00"] == before
+    assert [rows[hour]["state"] for hour in ("20:00", "21:00", "22:00")] == pytest.approx(
+        [counter(START + timedelta(hours=n)) for n in (2, 3, 4)],
+        abs=100 if stale else 5,  # a row says when to within 5 minutes
+    )
+    power = await hours(hass, "ac_power")
+    assert (power["21:00"]["mean"], power["22:00"]["mean"]) == (pytest.approx(2400), pytest.approx(1200))
+    fine = await hours(hass, "ac_power", "5minute")
+    assert {mark: fine[mark] for mark in measured} == measured
+    assert (fine["20:40"]["mean"], fine["21:30"]["mean"]) == (1350, 2400)
+
+
+async def test_the_time_of_the_last_reading_is_stored(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, hass_storage: dict[str, Any]
+) -> None:
+    """The state's own time is no substitute: it stays at dusk all night and moves with every restart."""
+    produce(sunny, START)
+    await setup_entry(hass, unique_id=SERIAL)
+    await run(hass, sunny, freezer, START + timedelta(minutes=10))
+    last = state_of(hass, "lifetime_energy")
+    await async_get(hass).async_dump_states()
+    stored = {item["state"]["entity_id"]: item["extra_data"] for item in hass_storage["core.restore_state"]["data"]}
+    assert stored[last.entity_id]["read_at"] == (START + timedelta(minutes=10)).isoformat()
+    assert stored[last.entity_id]["read_value"] == stored[last.entity_id]["native_value"] == int(last.state)
 
 
 async def unchanged_after_return(
@@ -240,6 +294,22 @@ async def test_a_curve_that_does_not_match_the_counter_is_not_used(
     assert curve_reads(sunny) == 1
 
 
+async def test_rejected_readings_are_no_outage(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC power was measured all along, so its rows must not be replaced by the coarser curve."""
+    produce(sunny, START)
+    await setup_entry(hass, unique_id=SERIAL)
+    await run(hass, sunny, freezer, START + timedelta(minutes=20))
+    real = counter
+    monkeypatch.setitem(globals(), "counter", lambda at: real(at) - 5000)
+    await run(hass, sunny, freezer, START + timedelta(minutes=40))
+    monkeypatch.undo()
+    await run(hass, sunny, freezer, START + timedelta(minutes=60))
+    assert state_of(hass, "lifetime_energy").state == str(counter(START + timedelta(minutes=60)))
+    assert curve_reads(sunny) == 0
+
+
 async def test_edited_statistics_are_left_alone(
     hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -250,15 +320,60 @@ async def test_edited_statistics_are_left_alone(
     assert "were edited" in caplog.text
 
 
-async def test_a_refused_curve_is_asked_again(
-    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("reply", [nak_frame("curve_count"), ack_frame("curve_4", b"")])
+async def test_a_refused_or_short_curve_is_asked_again(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, monkeypatch: pytest.MonkeyPatch, reply: str
 ) -> None:
-    """A refusal, such as at night, must not lose the outage while the curve still covers it."""
+    """It must cost neither the poll's readings nor the outage, while the curve still covers it."""
     await outage(hass, sunny, freezer)
-    monkeypatch.setitem(CURVE_ECHOES, "curve_count", nak_frame("curve_count"))
+    key = "curve_count" if reply == nak_frame("curve_count") else "curve_4"
+    real = produce
+
+    def spoiled(inverter: FakeInverter, at: datetime) -> None:
+        real(inverter, at)
+        inverter.replies[key] = reply
+
+    monkeypatch.setitem(globals(), "produce", spoiled)
     await unchanged_after_return(hass, sunny, freezer)
+    assert state_of(hass, "ac_power").state == "1200"
     monkeypatch.undo()
     await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=35))
+    assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
+
+
+async def test_a_database_error_does_not_lose_the_outage(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A locked database is usually free again a few minutes later."""
+    await outage(hass, sunny, freezer)
+    with patch("custom_components.delta_m_series.backfill.get_metadata", side_effect=OSError("database is locked")):
+        await unchanged_after_return(hass, sunny, freezer)
+    await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=35))
+    assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
+
+
+async def test_a_busy_recorder_does_not_hold_back_readings(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A database migration can keep the recorder busy for minutes."""
+    await outage(hass, sunny, freezer)
+    free = asyncio.Event()
+    sunny.connect_error = None
+    until = START + timedelta(hours=4, minutes=20)
+    with patch.object(Recorder, "async_block_till_done", lambda _self: free.wait()):
+        while dt_util.utcnow() < until:
+            freezer.tick(STEP)
+            produce(sunny, dt_util.utcnow())
+            with patch_all_discovered_devices([generate_ble_device(address=ADDRESS, name=NAME)]):
+                inject_advert(hass)
+                async_fire_time_changed(hass)
+                for _ in range(50):  # waiting for background tasks would wait for the recorder too
+                    await asyncio.sleep(0)
+                await hass.async_block_till_done()
+        assert curve_reads(sunny) == 1
+        assert state_of(hass, "lifetime_energy").state == str(counter(until))
+        free.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
     assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
 
 
@@ -287,3 +402,22 @@ def test_fine_rows_start_on_home_assistants_marks() -> None:
     gap = Gap(START + timedelta(minutes=12), START + timedelta(minutes=41), 0, 500)
     rows = fine_power_rows(gap, [], [1000] * 12, end)
     assert [row["start"] for row in rows] == [START + timedelta(minutes=minute) for minute in (10, 15, 20, 25, 30, 35)]
+
+
+def test_night_adds_no_rows_but_replaces_made_up_ones() -> None:
+    """AC power has no statistics at night, yet a restart after dark must not keep the last daylight value."""
+    end = START + timedelta(hours=3)
+    gap = Gap(START, end, 0, 500)
+    dark = [0] * 36
+    assert power_rows(gap, [], dark, end) == fine_power_rows(gap, [], dark, end) == []
+    made_up: list[Any] = [{"start": (START + timedelta(hours=1)).timestamp(), "mean": 900}]
+    assert [row["mean"] for row in power_rows(gap, made_up, dark, end)] == [0]
+    assert [row["mean"] for row in fine_power_rows(gap, made_up, dark, end)] == [0]
+
+
+def test_rows_after_the_return_do_not_move_the_start() -> None:
+    gap = Gap(START, START + timedelta(minutes=62), 100, 900)
+    rows: list[Any] = [
+        {"start": (START + STEP * n).timestamp(), "state": state} for n, state in ((0, None), (1, 150), (2, 150), (12, 900))
+    ]
+    assert measured_start(gap, rows) == Gap(START + STEP * 2, gap.end, 150, 900)

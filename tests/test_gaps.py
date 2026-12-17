@@ -45,3 +45,13 @@ def test_only_the_filled_gaps_are_forgotten() -> None:
     first, second = tracker.settled(minutes(70))
     tracker.forget([first])
     assert tracker.settled(minutes(70)) == [second]
+
+
+def test_first_light_and_rejected_readings_are_not_gaps() -> None:
+    """In both cases the inverter did answer in between."""
+    tracker = GapTracker()
+    tracker.note(1000, NOON)
+    tracker.note(1049, minutes(30))
+    tracker.doubt()
+    tracker.note(9000, minutes(60))
+    assert tracker.settled(minutes(90)) == []

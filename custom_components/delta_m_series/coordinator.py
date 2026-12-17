@@ -40,9 +40,9 @@ from .const import (
 from .data import InverterData, device_info
 from .event_log import decode_log
 from .firmware import firmware_line, replaces
-from .gaps import GapTracker
+from .gaps import Gap, GapTracker
 from .guards import LifetimeGuard, TodayGuard
-from .power_curve import CURVE_KEYS, CURVE_SAMPLES, decode_curve
+from .power_curve import CURVE_KEYS, CURVE_PARTS, decode_curve
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
@@ -69,7 +69,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
-        self._gaps = GapTracker()
+        self.gaps = GapTracker()
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
@@ -103,11 +103,10 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         _LOGGER.debug("%s %s", "Paused" if paused else "Resumed", self.name)
         self.async_update_listeners()
 
-    def seed(self, key: str, value: int, at: datetime) -> None:
-        """Continue an energy guard from the value stored before a restart, last changed at `at`."""
+    def seed(self, key: str, value: int) -> None:
+        """Continue an energy guard from the value stored before a restart."""
         if key == "lifetime_energy":
             self._lifetime.seed(value)
-            self._gaps.note(value, at)
         else:
             self._today.seed(value)
 
@@ -139,7 +138,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         read = values["lifetime_energy"]
         values["lifetime_energy"] = self._lifetime.check(read, dt_util.utcnow())
         if read is not None and read == values["lifetime_energy"]:
-            self._gaps.note(read, dt_util.utcnow())
+            self.gaps.note(read, dt_util.utcnow())
+        elif read is not None:
+            self.gaps.doubt()
         values["today_energy"] = self._today.check(values["today_energy"])
         data = InverterData(**values)
         await self._read_firmware()
@@ -184,18 +185,27 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self.zigbee = answers
 
     async def _fill_gaps(self) -> None:
-        """Fill outages in the statistics from the inverter's own curve; a failure never fails the poll."""
-        gaps = self._gaps.settled(dt_util.utcnow())
-        if not gaps or "recorder" not in self.hass.config.components:
+        """Read the inverter's own curve after an outage and fill the statistics from it, outside the poll."""
+        if "recorder" not in self.hass.config.components or not (gaps := self.gaps.settled(dt_util.utcnow())):
             return
         answers = await self._read_extra(CURVE_KEYS, CURVE_RETRY_SECONDS)
         if not answers or None in answers.values():
             return  # asked again later, until the gap has left the curve
+        try:
+            samples = decode_curve(answers[key] for key in CURVE_PARTS)
+        except ProtocolError as err:
+            _LOGGER.debug("Power curve of %s: %s", self.name, err)
+            return
+        self.gaps.forget(gaps)
+        # A busy recorder can take minutes, which must not hold back the readings.
+        self.config_entry.async_create_background_task(
+            self.hass, self._write_gaps(gaps, samples, dt_util.utcnow()), name=f"{self.name} fill outage"
+        )
+
+    async def _write_gaps(self, gaps: list[Gap], samples: list[int], end: datetime) -> None:
         from .backfill import async_fill_gaps  # needs the recorder's own packages
 
-        self._gaps.forget(gaps)
-        samples = decode_curve([answers[key] for key in CURVE_KEYS[3:]], CURVE_SAMPLES)
-        await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow())
+        self.gaps.retry(await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, end))
 
     async def _read_extra(self, keys: Sequence[str], seconds: int) -> dict[str, Any] | None:
         """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""

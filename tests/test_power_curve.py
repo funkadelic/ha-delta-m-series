@@ -71,3 +71,8 @@ async def test_a_window_the_inverter_did_not_take_stops_the_read(
         await link.async_read(CURVE_KEYS)
     assert fake_inverter.connections[0][-1].hex(" ") == CAPTURED_CURVE_REQUESTS[key]
     assert not fake_inverter.clients[0].is_connected
+
+
+def test_a_negative_sample_is_no_power() -> None:
+    """The live reading says ff ff (-1 W) at dusk; as 65535 W it would spoil the whole curve."""
+    assert decode_curve([b"\x7f\xff\xff\xff\x80\x00"], 3) == [0x7FFF, 0, 0]

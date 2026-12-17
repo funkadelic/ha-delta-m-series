@@ -54,6 +54,7 @@ LIVE_KEYS: Final = ("ac_power", "ac_voltage", "ac_current", "ac_frequency", *PV_
 
 # Filling an outage from the stored power curve.
 GAP_MIN_SECONDS: Final = 600  # two 5-minute samples; a shorter outage is not worth filling
+GAP_MIN_WH: Final = 50  # less is the first light between two slow polls, not an outage
 GAP_SETTLE_SECONDS: Final = 120  # Home Assistant writes its own rows 10 s after the hour; never race it
 CURVE_RETRY_SECONDS: Final = 300  # after a curve read without data
 CURVE_ERROR_SHARE: Final = 0.15  # curve against counter; whole days differed by at most 3%, single hours by up to 22%

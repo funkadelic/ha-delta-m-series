@@ -6,6 +6,7 @@ Imported only while the recorder runs: without it there is nothing to fill.
 import logging
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
@@ -32,6 +33,10 @@ _HOUR: Final = timedelta(hours=1)
 _UNITS: Final = {"energy": UnitOfEnergy.WATT_HOUR, "power": UnitOfPower.WATT}
 
 
+class DoesNotFit(Exception):
+    """The curve, the counter and the statistics disagree: filling would invent numbers, now or later."""
+
+
 def _start(row: StatisticsRow) -> datetime:
     return datetime.fromtimestamp(row["start"], UTC)
 
@@ -41,21 +46,33 @@ def lifetime_rows(gap: Gap, rows: Sequence[StatisticsRow], energy: dict[datetime
 
     The hour of the return and later ones already hold the right total, so they stay as they are.
     """
-    known = {_start(row): (row["state"], row["sum"]) for row in rows}
-    offsets = {round(total - state) for state, total in known.values() if state is not None and total is not None}
+    pairs = ((row["state"], row["sum"]) for row in rows)
+    offsets = {round(total - state) for state, total in pairs if state is not None and total is not None}
     if not offsets or max(offsets) - min(offsets) > 1:
-        raise ValueError("the statistics of lifetime energy were edited, or hold a reset")
+        raise DoesNotFit("the statistics of lifetime energy were edited, or hold a reset")
     offset = min(offsets)
     counter, hour, filled = float(gap.start_wh), floor_hour(gap.start), []
     while hour < floor_hour(gap.end):
-        counter = min(max(counter + energy.get(hour, 0.0), known.get(hour, (0, 0))[0] or 0), gap.end_wh)
+        counter += energy.get(hour, 0.0)
         filled.append(StatisticData(start=hour, state=round(counter), sum=round(counter) + offset))
         hour += _HOUR
     return filled
 
 
+def measured_start(gap: Gap, rows: Sequence[StatisticsRow]) -> Gap:
+    """Start later if the 5-minute rows hold newer readings: after a crash the stored one can be minutes old."""
+    for row in rows:
+        state, until = row["state"], _start(row) + SAMPLE_INTERVAL
+        if state is not None and state > gap.start_wh + 1 and until < gap.end:
+            gap = replace(gap, start=until, start_wh=round(state))
+    return gap
+
+
 def power_rows(gap: Gap, rows: Sequence[StatisticsRow], samples: Sequence[int], end: datetime) -> list[StatisticData]:
-    """Mean, lowest and highest AC power of the hours Home Assistant has no row for."""
+    """Mean, lowest and highest AC power of the hours Home Assistant did not measure.
+
+    Rows inside the gap are no measurement: after a restart it fills its own downtime with the last state.
+    """
     known = {_start(row) for row in rows}
     hours: defaultdict[datetime, list[int]] = defaultdict(list)
     for start, watts in timed(samples, end):
@@ -63,18 +80,22 @@ def power_rows(gap: Gap, rows: Sequence[StatisticsRow], samples: Sequence[int], 
     return [
         StatisticData(start=hour, mean=sum(watts) / len(watts), min=min(watts), max=max(watts))
         for hour, watts in hours.items()
-        if floor_hour(gap.start) <= hour < floor_hour(gap.end) and hour not in known and max(watts) > 0  # no rows at night
+        if floor_hour(gap.start) <= hour < floor_hour(gap.end)
+        and (hour >= gap.start or hour not in known)
+        and (max(watts) > 0 or hour in known)  # no new rows at night
     ]
 
 
 def fine_power_rows(gap: Gap, rows: Sequence[StatisticsRow], samples: Sequence[int], end: datetime) -> list[StatisticData]:
-    """One row per sample, on Home Assistant's 5-minute marks, where the gap left none."""
+    """One row per sample, on Home Assistant's 5-minute marks, where it did not measure."""
     known = {_start(row) for row in rows}
     filled = []
     for start, watts in timed(samples, end):
         middle = start + SAMPLE_INTERVAL / 2
         mark = middle - (middle - floor_hour(middle)) % SAMPLE_INTERVAL
-        if gap.start < mark + SAMPLE_INTERVAL <= gap.end and mark not in known and watts > 0:  # no rows at night
+        if not gap.start < mark + SAMPLE_INTERVAL <= gap.end:
+            continue
+        if (mark >= gap.start or mark not in known) and (watts > 0 or mark in known):  # no new rows at night
             filled.append(StatisticData(start=mark, mean=watts, min=watts, max=watts))
     return filled
 
@@ -95,29 +116,37 @@ def _in_unit(rows: list[StatisticData], metadata: StatisticMetaData) -> list[Sta
 
 async def async_fill_gaps(
     hass: HomeAssistant, name: str, serial: str, gaps: Sequence[Gap], samples: Sequence[int], end: datetime
-) -> None:
-    """Fill each gap on its own, so one that does not fit costs only itself."""
+) -> list[Gap]:
+    """Fill each gap on its own; returns those worth another try."""
+    again = []
     for gap in gaps:
         try:
             await _fill(hass, serial, gap, samples, end)
-        except Exception as err:
+        except DoesNotFit as err:
             _LOGGER.warning("Not filling the outage of %s from %s to %s: %s", name, gap.start, gap.end, err)
+        except Exception as err:
+            _LOGGER.info("Filling the outage of %s from %s to %s failed, trying again: %s", name, gap.start, gap.end, err)
+            again.append(gap)
+    return again
 
 
 async def _fill(hass: HomeAssistant, serial: str, gap: Gap, samples: Sequence[int], end: datetime) -> None:
-    """Write one gap's missing hours; raises ValueError, before writing anything, if the numbers do not fit."""
-    energy = hourly_energy(samples, end, gap.start, gap.end)
-    total = sum(energy.values())
-    if total <= 0 or abs(total - gap.missed_wh) > gap.missed_wh * CURVE_ERROR_SHARE + CURVE_ERROR_WH:
-        raise ValueError(f"the curve holds {total:.0f} Wh but the counter rose {gap.missed_wh} Wh")
-    energy = {hour: wh * gap.missed_wh / total for hour, wh in energy.items()}
-
+    """Write one gap's missing hours; raises DoesNotFit, before writing anything, if the numbers do not fit."""
     registry = er.async_get(hass)
     lifetime = registry.async_get_entity_id("sensor", DOMAIN, f"{serial}_lifetime_energy")
     power = registry.async_get_entity_id("sensor", DOMAIN, f"{serial}_ac_power")
     ids = {entity_id for entity_id in (lifetime, power) if entity_id is not None}
     recorder = get_instance(hass)
     await recorder.async_block_till_done()  # after a restart it may still be catching up on its own rows
+    fine = await recorder.async_add_executor_job(
+        statistics_during_period, hass, gap.start - SAMPLE_INTERVAL, gap.end, ids, "5minute", _UNITS, {"state"}
+    )
+    gap = measured_start(gap, fine.get(lifetime or "", []))
+    energy = hourly_energy(samples, end, gap.start, gap.end)
+    total = sum(energy.values())
+    if total <= 0 or abs(total - gap.missed_wh) > gap.missed_wh * CURVE_ERROR_SHARE + CURVE_ERROR_WH:
+        raise DoesNotFit(f"the curve holds {total:.0f} Wh but the counter rose {gap.missed_wh} Wh")
+    energy = {hour: wh * gap.missed_wh / total for hour, wh in energy.items()}
     metadata = await recorder.async_add_executor_job(lambda: get_metadata(hass, statistic_ids=ids))
     rows = await recorder.async_add_executor_job(
         statistics_during_period,
