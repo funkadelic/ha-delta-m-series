@@ -10,7 +10,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.delta_m_series.const import CONF_KEY, DOMAIN
 
 from .captured import SERIAL
-from .conftest import ADDRESS, KEY, NEW_ADDRESS, FakeInverter, inject_advert, setup_entry, state_of
+from .conftest import ADDRESS, KEY, NEW_ADDRESS, FakeInverter, inject_advert, setup_entry, wh_of
 from .test_config_flow import discover
 
 
@@ -44,7 +44,7 @@ async def test_rediscover_loaded_entry_reconnects_at_new_address(hass: HomeAssis
     assert entry.state is ConfigEntryState.LOADED
     assert not fake_inverter.clients[0].is_connected
     assert fake_inverter.connect_addresses[-1] == NEW_ADDRESS
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
 
 
 async def test_rediscover_setup_retry_entry_sets_up_at_new_address(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:

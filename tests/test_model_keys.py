@@ -19,7 +19,7 @@ from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
 from custom_components.delta_m_series.protocol import READS
 
 from .captured import CAPTURED_REQUESTS, M4_DAY_VALUES, M8_SERIAL, M8_STATES, SERIAL, nak_frame
-from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, MODEL, FakeInverter, poll, setup_entry, state_of
+from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, MODEL, FakeInverter, poll, setup_entry, state_of, wh_of
 
 M8_KEYS = MODEL_KEYS[M8_MODEL]
 TRANSLATIONS = Path(__file__).parent.parent / "custom_components" / "delta_m_series" / "translations" / "en.json"
@@ -65,7 +65,7 @@ async def test_both_inverters_side_by_side(
 
     assert state_of(hass, "ac_power").state == str(M4_DAY_VALUES["ac_power"])
     for key, state in M8_STATES.items():
-        assert state_of(hass, key, M8_SERIAL).state == state
+        assert (wh_of(hass, key, M8_SERIAL) if "energy" in key else state_of(hass, key, M8_SERIAL).state) == state
 
     registry, devices = er.async_get(hass), dr.async_get(hass)
     for entry, serial, model in ((m4_entry, SERIAL, MODEL), (m8_entry, M8_SERIAL, M8_MODEL)):

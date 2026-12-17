@@ -26,6 +26,7 @@ from .conftest import (
     setup_entry,
     state_of,
     switch_of,
+    wh_of,
 )
 from .test_link_faults import spin
 from .test_restore import ENERGY_KEYS, restart
@@ -37,7 +38,7 @@ LIVE_KEYS = (*AC_KEYS, "pv1_voltage", "pv_power", "status_code")
 def assert_paused(hass: HomeAssistant) -> None:
     """Energy keeps its last value, every live reading is unavailable and the switch is on."""
     assert switch_of(hass).state == "on"
-    assert [state_of(hass, key).state for key in ENERGY_KEYS] == ["26299280", "1299"]
+    assert [wh_of(hass, key) for key in ENERGY_KEYS] == ["26299280", "1299"]
     assert {state_of(hass, key).state for key in LIVE_KEYS} == {"unavailable"}
 
 

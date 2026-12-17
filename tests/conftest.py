@@ -165,6 +165,12 @@ def state_of(hass: HomeAssistant, key: str, serial: str = SERIAL) -> State:
     return state
 
 
+def wh_of(hass: HomeAssistant, key: str, serial: str = SERIAL) -> str:
+    """An energy sensor's state converted back to Wh, so tests compare the counter the inverter reports."""
+    state = state_of(hass, key, serial).state
+    return state if state in ("unavailable", "unknown") else str(round(float(state) * 1000))
+
+
 def switch_of(hass: HomeAssistant, serial: str = SERIAL) -> State:
     """The state of the Pause polling switch, found through its unique_id."""
     entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{serial}_pause")

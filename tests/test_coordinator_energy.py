@@ -11,7 +11,7 @@ from custom_components.delta_m_series.const import GAP_MIN_SECONDS
 from custom_components.delta_m_series.power_curve import CURVE_SPAN
 
 from .captured import M4_DAY_REPLIES, M4_DAY_VALUES, M4_NIGHT_REPLIES, ack_frame, nak_frame
-from .conftest import FakeInverter, poll, setup_entry, state_of
+from .conftest import FakeInverter, poll, setup_entry, wh_of
 
 
 def warnings_of(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -32,10 +32,10 @@ async def test_lifetime_zero_never_published(
     """A 0 lifetime reading would make the Energy dashboard add the whole counter as new production."""
     fake_inverter.replies["lifetime_energy"] = lifetime(0)
     await setup_entry(hass)
-    assert state_of(hass, "lifetime_energy").state == "unknown"
+    assert wh_of(hass, "lifetime_energy") == "unknown"
     fake_inverter.replies["lifetime_energy"] = M4_DAY_REPLIES["lifetime_energy"]
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
 
 
 async def test_lifetime_lower_value_rejected(
@@ -50,7 +50,7 @@ async def test_lifetime_lower_value_rejected(
     caplog.set_level(logging.WARNING, logger="custom_components.delta_m_series")
     for _ in range(2):
         await poll(hass, freezer)
-        assert state_of(hass, "lifetime_energy").state == "26299280"
+        assert wh_of(hass, "lifetime_energy") == "26299280"
     warnings = warnings_of(caplog)
     assert len(warnings) == 1
     assert "26297981" in warnings[0]
@@ -58,11 +58,11 @@ async def test_lifetime_lower_value_rejected(
 
     fake_inverter.replies["lifetime_energy"] = lifetime(26299300)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299300"
+    assert wh_of(hass, "lifetime_energy") == "26299300"
 
     fake_inverter.replies["lifetime_energy"] = M4_NIGHT_REPLIES["lifetime_energy"]
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299300"
+    assert wh_of(hass, "lifetime_energy") == "26299300"
     assert len(warnings_of(caplog)) == 2
 
 
@@ -78,12 +78,12 @@ async def test_lifetime_jump_rejected_until_time_allows_it(
     fake_inverter.replies["lifetime_energy"] = lifetime(26299680)
     for _ in range(6):
         await poll(hass, freezer)
-        assert state_of(hass, "lifetime_energy").state == "26299280"
+        assert wh_of(hass, "lifetime_energy") == "26299280"
     warnings = warnings_of(caplog)
     assert len(warnings) == 1
     assert "26299680" in warnings[0]
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299680"
+    assert wh_of(hass, "lifetime_energy") == "26299680"
 
 
 async def test_lifetime_equal_value_accepted(
@@ -96,7 +96,7 @@ async def test_lifetime_equal_value_accepted(
     caplog.set_level(logging.WARNING, logger="custom_components.delta_m_series")
     await setup_entry(hass)
     await poll(hass, freezer)
-    assert state_of(hass, "lifetime_energy").state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
     assert not warnings_of(caplog)
 
 
@@ -107,8 +107,7 @@ async def test_lifetime_nak_keeps_last_good(
     await setup_entry(hass)
     fake_inverter.replies["lifetime_energy"] = nak_frame("lifetime_energy")
     await poll(hass, freezer)
-    state = state_of(hass, "lifetime_energy")
-    assert state.state == "26299280"
+    assert wh_of(hass, "lifetime_energy") == "26299280"
 
 
 async def test_today_follows_the_midnight_reset_one_poll_late(
@@ -117,15 +116,15 @@ async def test_today_follows_the_midnight_reset_one_poll_late(
     """A lone low reading must not show, but the reset to 0 must follow once a second reading confirms it."""
     fake_inverter.replies["today_energy"] = today(6927)
     await setup_entry(hass)
-    assert state_of(hass, "today_energy").state == "6927"
+    assert wh_of(hass, "today_energy") == "6927"
     fake_inverter.replies["today_energy"] = today(0)
     await poll(hass, freezer)
-    assert state_of(hass, "today_energy").state == "6927"
+    assert wh_of(hass, "today_energy") == "6927"
     await poll(hass, freezer)
-    assert state_of(hass, "today_energy").state == "0"
+    assert wh_of(hass, "today_energy") == "0"
     fake_inverter.replies["today_energy"] = nak_frame("today_energy")
     await poll(hass, freezer)
-    assert state_of(hass, "today_energy").state == "0"
+    assert wh_of(hass, "today_energy") == "0"
 
 
 async def test_without_a_recorder_an_outage_is_still_dropped_once_the_curve_has_lost_it(

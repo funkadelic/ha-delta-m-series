@@ -20,7 +20,7 @@ from custom_components.delta_m_series.const import (
 )
 
 from .captured import M4_NIGHT_REPLIES, SERIAL, ack_frame
-from .conftest import NEW_ADDRESS, FakeInverter, inject_advert, poll, set_pause, setup_entry, state_of, switch_of
+from .conftest import NEW_ADDRESS, FakeInverter, inject_advert, poll, set_pause, setup_entry, state_of, switch_of, wh_of
 from .test_config_flow import discover
 from .test_link_faults import spin
 from .test_pause import fetches, loud, resume
@@ -120,7 +120,7 @@ async def test_resume_after_days_accepts_the_energy_made_meanwhile(
     freezer.tick(5 * DAY)
     fake_inverter.replies["lifetime_energy"] = ack_frame("lifetime_energy", (26299280 + 100000).to_bytes(8, "big"))
     await resume(hass)
-    assert state_of(hass, "lifetime_energy").state == "26399280"
+    assert wh_of(hass, "lifetime_energy") == "26399280"
 
 
 async def test_a_new_address_changes_nothing_about_the_pause(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
