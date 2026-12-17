@@ -1,64 +1,149 @@
-# Delta M-Series
+# Delta M-Series solar inverters
 
-A Home Assistant integration for Delta M-series solar inverters (M4-TL-US and M8-TL-US). It reads live production data over Bluetooth LE, using Home Assistant's Bluetooth stack and your ESPHome Bluetooth proxies.
+[![Build](https://github.com/funkadelic/ha-delta-m-series/actions/workflows/tests.yml/badge.svg)](https://github.com/funkadelic/ha-delta-m-series/actions/workflows/tests.yml)
+[![Codecov](https://img.shields.io/codecov/c/github/funkadelic/ha-delta-m-series?logo=codecov)](https://codecov.io/gh/funkadelic/ha-delta-m-series)
+[![Release](https://img.shields.io/github/release/funkadelic/ha-delta-m-series.svg)](https://github.com/funkadelic/ha-delta-m-series/releases)
+[![License](https://img.shields.io/github/license/funkadelic/ha-delta-m-series.svg)](LICENSE)
 
-The integration only reads. It never sends a write command to the inverter. There is no cloud service and no wiring.
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/custom_components/delta_m_series/brand/icon.png" alt="A Delta M-series solar inverter" width="200"></picture>
 
-## Status
+A Home Assistant integration for Delta M-series solar inverters (M4-TL-US and M8-TL-US). It reads live production data from the inverter over Bluetooth, through a Bluetooth adapter on Home Assistant or an ESPHome Bluetooth proxy. You can add each inverter to the Energy dashboard as a solar production source.
 
-Early release. Add this repository to HACS as a custom repository to install it. It needs Home Assistant 2026.12 or newer.
+The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring.
 
-The M4-TL-US and the M8-TL-US are both tested.
+[![Open your Home Assistant instance and open Delta M-Series in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=funkadelic&repository=ha-delta-m-series&category=integration)
 
-## What you get
+## Features
 
-Each inverter is its own device in Home Assistant, with these sensors:
+Each inverter appears as its own device in Home Assistant, with these sensors:
 
 - Lifetime energy and Today's energy
 - AC power, AC voltage, AC current and AC frequency
-- PV power, plus PV voltage and PV current for each PV string (two on the M4-TL-US, three on the M8-TL-US)
-- Status code and Error code, shown as the raw numbers the inverter sends. We don't know yet what the numbers mean.
-- ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's. They update every 5 minutes by day and about every 30 minutes at night.
+- PV power, plus PV voltage and PV current for each PV string, a group of solar panels wired to one input (two on the M4-TL-US, three on the M8-TL-US)
+- Status code and Error code, shown as the raw numbers the inverter sends.
+- ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's
 
-The device page shows the model, the serial number and the firmware versions. The power and safety versions appear once the inverter is awake.
+The device page shows the model, the serial number and the firmware versions. The power and safety firmware versions appear once the inverter is awake.
 
-At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. PV power still answers and shows 0 W.
+At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. **PV power** still answers and shows 0 W.
+
+This is an M8-TL-US on its device page:
+
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-sensors.png" alt="The Sensors card: AC current, frequency, power and voltage, Lifetime energy, PV power, current and voltage of three PV strings, and Today's energy" width="320"></picture>
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-configuration.png" alt="The Configuration card with the Pause polling switch" width="320"></picture>
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-diagnostic.png" alt="The Diagnostic card: Error code, Last event, Status code, ZigBee PAN ID, ZigBee signal and ZigBee status" width="320"></picture>
+
+### How often it updates
+
+- While the inverter is producing, Home Assistant reads it every 30 seconds.
+- Once the inverter goes to sleep (it has stopped producing, usually around dusk), it is read every 5 minutes, and every 30 minutes after sunset. That leaves the M Professional or M Tool app more time to connect. Reading speeds up again when the inverter wakes.
+- **Today's energy** resets at midnight on the inverter. It can take up to about an hour for the reset to show.
+- The ZigBee sensors are read every 5 minutes by day and about every 30 minutes at night, and the event log once an hour.
 
 ### Event log
 
-The inverter keeps its last 20 events, the same list M Professional shows as System Log. The Last event sensor shows when the newest one happened, and its `events` attribute holds the whole list. Home Assistant reads the log once an hour, so a new event can take that long to appear. The times come from the inverter's own clock, read as Home Assistant's time zone.
+The inverter keeps its last 20 events, the same list M Professional shows as System Log. The **Last event** sensor shows when the newest one happened, and its `events` attribute holds the whole list. Home Assistant reads the log once an hour, so a new event can take that long to appear. The times come from the inverter's own clock, read as Home Assistant's time zone.
 
-To show the list as a table, add a Markdown card to a dashboard. Replace the entity name with your own:
+To show the list as a table, add a Markdown card to a dashboard. Replace `sensor.m4_tl_us_7890_last_event` with the entity ID of your own **Last event** sensor, which its settings dialog shows:
 
 ```yaml
 type: markdown
 title: Inverter events
 content: |-
   | Time | Event | Change |
-  |---|---|---|
+  |------|-------|--------|
   {% for e in state_attr('sensor.m4_tl_us_7890_last_event', 'events') or [] -%}
   | {{ (e.time or 'unknown') | replace('T', ' ') }} | {{ e.event or e.raw }} | {{ e.change or 'unknown' }} |
   {% endfor %}
 ```
 
-An event the integration can't name yet shows its raw bytes instead. An event without a readable date shows `unknown` as its time, and the Last event sensor skips it.
+An event the integration can't name yet shows its raw bytes instead. An event without a readable date shows `unknown` as its time, and the **Last event** sensor skips it.
 
 ### Diagnostics
 
-Choose Download diagnostics on the inverter's device page to get a file for troubleshooting. Home Assistant reads the inverter right away for it. The file holds:
+Choose **Download diagnostics** on the inverter's device page (**Settings > Devices & services > Delta M-Series**, then the inverter) to get a file for troubleshooting. Home Assistant reads the inverter right away for it. The file holds:
 
 - The latest readings, firmware versions, polling state and Bluetooth signal
 - The event log, with the raw bytes of every event
 - The ZigBee status, signal and PAN ID
-- Eight raw values the M Professional app reads all the time. Some may be fault flags, so a file downloaded during a fault is especially useful.
+- Eight raw values the M Professional app reads all the time. Some may be fault flags, so download the file during a fault if you can.
 
 The file leaves out the inverter's serial number and its Bluetooth and ZigBee addresses.
 
-## Using M Professional
+## What you need
 
-An inverter accepts one Bluetooth connection at a time, and by day Home Assistant holds it, so the M Professional app can't connect. Turn on Pause polling on the inverter's device page and Home Assistant disconnects and leaves that inverter alone until you turn the switch off again, also after a restart. Each inverter has its own switch.
+- A Delta M4-TL-US or M8-TL-US inverter. Both are tested. Other M-series models are not recognized yet.
+- Home Assistant 2026.12 or newer.
+- A Bluetooth adapter on Home Assistant in range of the inverter, or an ESPHome Bluetooth proxy near it. [Set up](#set-up) has the details.
 
-While paused, Lifetime energy, Today's energy and Last event keep their last value, and the other sensors are unavailable. If Home Assistant restarts during a pause, Last event is unavailable too until you turn the switch off. Lifetime energy catches up once polling resumes. Today's energy does too, unless the pause runs past midnight: what the inverter produced after you paused it is then missing from that day.
+## Install
+
+The easiest way to add the integration is the **Open your Home Assistant instance** button at the top of this page. It opens Delta M-Series in the Marketplace. Select **Install**, restart Home Assistant if it asks you to, then continue with [Set up](#set-up).
+
+To add it by hand instead:
+
+1. Go to **Settings > Marketplace**, select **Add from link**, enter `https://github.com/funkadelic/ha-delta-m-series` and select **Add**. Adding a repository this way needs a GitHub account; if GitHub is not connected yet, the Marketplace asks you to connect it.
+2. Open **Delta M-Series** and select **Install**. Restart Home Assistant if it asks you to.
+3. Continue with [Set up](#set-up).
+
+## Set up
+
+Home Assistant needs a Bluetooth adapter in range of the inverter, or an [ESPHome Bluetooth proxy](https://esphome.io/components/bluetooth_proxy/) near it. A proxy is a small Wi-Fi or Ethernet device that extends Home Assistant's Bluetooth range. It must allow active connections (`active: true`, the default on ESP32 boards).
+
+The Bluetooth connection to each inverter has to be strong and steady. With a weak one, readings fail now and then and the sensors drop in and out. ESPHome Bluetooth proxies are supported, and that is how the maintainer reads his two Delta inverters.
+
+1. Close M Professional or M Tool if it is connected. The inverter accepts one Bluetooth connection at a time and can't be found while an app holds it.
+2. Go to **Settings > Devices & services**. Home Assistant finds the inverter by its Bluetooth name and shows it as discovered. Select **Add**, then confirm.
+3. If it is not listed, select **Add integration**, choose **Delta M-Series** and pick the inverter. Inverters you dismissed or ignored earlier are listed too.
+4. Repeat for each inverter. Every inverter is its own device.
+
+There is nothing to enter. Home Assistant reads the model and serial number from the inverter.
+
+## Energy dashboard
+
+**Lifetime energy** works as a solar source in Home Assistant's Energy dashboard.
+
+1. Go to **Settings > Dashboards > Energy**.
+2. Under **Solar panels**, select **Add solar production**.
+3. Choose the inverter's **Lifetime energy** sensor and save. With two inverters, add each one.
+
+If another meter in Home Assistant already measures the same solar production, add only one of them. With both, the dashboard counts your production twice.
+
+## Using the M Professional or M Tool app
+
+An inverter accepts one Bluetooth connection at a time, and by day Home Assistant holds it, so the M Professional or M Tool app can't connect. Turn on **Pause polling** on the inverter's device page and Home Assistant disconnects and leaves that inverter alone until you turn the switch off again. A restart of Home Assistant does not end the pause. Each inverter has its own switch.
+
+While paused, **Lifetime energy**, **Today's energy** and **Last event** keep their last value, and the other sensors are unavailable. If Home Assistant restarts during a pause, **Last event** is unavailable too until you turn the switch off. **Lifetime energy** catches up once polling resumes. **Today's energy** does too, unless the pause runs past midnight: what the inverter produced after you paused it is then missing from that day.
+
+## Updating and removing
+
+Updates arrive through the Marketplace. Home Assistant shows an update for Delta M-Series under **Settings**, and you install it there.
+
+To remove an inverter, go to **Settings > Devices & services > Delta M-Series**, open the three-dot menu of that inverter and select **Delete**. To remove the integration itself, delete every inverter first, then uninstall Delta M-Series in the Marketplace.
+
+Removing it changes nothing on the inverter. The integration never writes to it.
+
+## Troubleshooting
+
+### Home Assistant doesn't find the inverter
+
+- An app is connected. The inverter stops announcing itself while M Professional, M Tool or anything else holds its one connection. Close the app and wait about a minute.
+- The inverter is out of range. Move the Bluetooth adapter or proxy closer.
+- The proxy doesn't allow active connections. Check that its ESPHome configuration has `bluetooth_proxy:` with `active: true`.
+
+### The sensors are unavailable at night
+
+That is normal. The inverter sleeps without sun and stops answering for the AC and PV string sensors. They return in the morning.
+
+### Readings drop in and out during the day
+
+The Bluetooth signal is too weak. The [diagnostics file](#diagnostics) shows the signal strength of the inverter as Home Assistant last heard it, and which adapter or proxy heard it. As a rough guide, the maintainer's M8-TL-US sits around -82 dBm at its proxy and still loses a reading now and then. Closer to 0 is stronger. Move the adapter or proxy nearer to the inverter, or add a second proxy.
+
+### Reporting a problem
+
+Open an issue at <https://github.com/funkadelic/ha-delta-m-series/issues>. Say which inverter model you have, your Delta M-Series and Home Assistant versions, and whether you use a Bluetooth adapter or a proxy, and attach the [diagnostics file](#diagnostics).
+
+For a suspected security problem, follow [SECURITY.md](SECURITY.md) and don't open a public issue.
 
 ## Development
 
