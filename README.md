@@ -113,6 +113,8 @@ There is nothing to enter. Home Assistant reads the model and serial number from
 
 **Lifetime energy** works as a solar source in Home Assistant's Energy dashboard.
 
+**Lifetime energy** and **Today's energy** show kWh, the unit the dashboard uses. An inverter added before this version keeps Wh until you change the unit in the sensor's settings.
+
 1. Go to **Settings > Dashboards > Energy**.
 2. Under **Solar panels**, select **Add solar production**.
 3. Choose the inverter's **Lifetime energy** sensor and save. With two inverters, add each one.
