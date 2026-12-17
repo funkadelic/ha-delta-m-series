@@ -94,7 +94,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             await self.client.async_pause()
             self.last_update_success = False
         else:
-            self.client.paused = False
+            self.client.resume()
             self._due, self.zigbee = {}, {}  # a cut-off read is due again, and the old link state is not current
             self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
             # Not eager: the service call must not wait for a connect.

@@ -15,8 +15,8 @@ from pytest_homeassistant.typing import ClientSessionGenerator
 from custom_components.delta_m_series.client import DeltaClient
 from custom_components.delta_m_series.const import POLL_KEYS
 
-from .captured import SERIAL
-from .conftest import FakeInverter, inject_advert, poll, set_pause, setup_entry, state_of, switch_of
+from .captured import M4_DAY_VALUES, SERIAL
+from .conftest import ADDRESS, FakeInverter, inject_advert, poll, set_pause, setup_entry, state_of, switch_of
 from .fake_inverter import FakeBleakClient
 from .test_link_faults import spin
 from .test_restore import restart
@@ -93,6 +93,20 @@ async def test_a_read_queued_behind_the_pause_opens_nothing(fake_inverter: FakeI
     assert running.cancelled()
     assert len(fake_inverter.clients) == 1
     assert not fake_inverter.clients[0].is_connected
+
+
+async def test_only_the_client_changes_its_pause_state(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    inject_advert(hass)
+    link = DeltaClient(hass, ADDRESS, "", "", paused=True)
+    with pytest.raises(BleakNotFoundError, match="paused"):
+        await link.async_read(POLL_KEYS)
+    assert fake_inverter.clients == []
+    with pytest.raises(AttributeError):
+        link.paused = False
+    await link.async_pause()
+    link.resume()
+    assert await link.async_read(POLL_KEYS) == M4_DAY_VALUES
+    await link.async_stop()
 
 
 async def test_a_refresh_queued_before_the_pause_is_refused_quietly(

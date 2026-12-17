@@ -21,8 +21,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
     _LOGGER.debug("Setting up entry %s", entry.title)
     serial = "" if entry.unique_id == entry.data[CONF_KEY] else entry.unique_id or ""
     suffix = entry.data[CONF_KEY].partition("-")[2]  # keys are "<M4|M8>-<4 digits>"
-    client = DeltaClient(hass, entry.data[CONF_ADDRESS], serial, suffix)
-    client.paused = entry.options.get(CONF_PAUSED, False)
+    client = DeltaClient(hass, entry.data[CONF_ADDRESS], serial, suffix, entry.options.get(CONF_PAUSED, False))
     # Runs after a failed setup too, so a half-open link never holds the inverter's single slot.
     entry.async_on_unload(client.async_stop)
 

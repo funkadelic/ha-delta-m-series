@@ -43,7 +43,7 @@ BY_KEY = {read.key: read for read in READS}
 class DeltaClient:
     """One inverter's BLE link; connects on demand and replaces a dead link."""
 
-    def __init__(self, hass: HomeAssistant, address: str, serial: str, suffix: str) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, serial: str, suffix: str, paused: bool = False) -> None:
         self.serial = serial
         self._suffix = suffix
         self._hass = hass
@@ -56,9 +56,13 @@ class DeltaClient:
         self._cancel_idle: CALLBACK_TYPE | None = None
         self._reading: asyncio.Task[Any] | None = None  # the read a stop may cancel
         self._stopped = False
-        self.paused = False  # set by the pause switch: reads are refused until it is cleared
+        self._paused = paused  # set by the pause switch: reads are refused until it is cleared
         self.adverts = AdvertWatch()
         self.link_count = 0  # verified links so far; a change means a new connection
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
 
     @property
     def link_down(self) -> bool:
@@ -77,7 +81,7 @@ class DeltaClient:
         async with self._lock:
             if self._stopped:
                 raise BleakError("client stopped")
-            if self.paused:
+            if self._paused:
                 raise BleakNotFoundError("paused")
             self._stop_idle_timer()
             self._reading = asyncio.current_task()
@@ -100,8 +104,12 @@ class DeltaClient:
 
     async def async_pause(self) -> None:
         """Refuse reads from now on, end a running one and free the inverter's single slot."""
-        self.paused = True
+        self._paused = True
         await self._release()
+
+    def resume(self) -> None:
+        """Accept reads again after a pause."""
+        self._paused = False
 
     async def _release(self) -> None:
         if self._reading not in (None, asyncio.current_task()):
