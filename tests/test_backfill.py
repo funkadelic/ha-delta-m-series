@@ -83,6 +83,20 @@ async def run(
         await async_wait_recording_done(hass)
 
 
+async def advance(hass: HomeAssistant, inverter: FakeInverter, freezer: FrozenDateTimeFactory, until: datetime) -> None:
+    """Poll in 5-minute steps without waiting for background tasks, which would wait for the recorder too."""
+    inverter.connect_error = None
+    while dt_util.utcnow() < until:
+        freezer.tick(STEP)
+        produce(inverter, dt_util.utcnow())
+        with patch_all_discovered_devices([generate_ble_device(address=ADDRESS, name=NAME)]):
+            inject_advert(hass)
+            async_fire_time_changed(hass)
+            for _ in range(50):
+                await asyncio.sleep(0)
+            await hass.async_block_till_done()
+
+
 async def hours(hass: HomeAssistant, key: str, period: str = "hour") -> dict[str, dict[str, Any]]:
     """The statistics of a sensor, by UTC start time."""
     entity_id = state_of(hass, key).entity_id
@@ -358,18 +372,9 @@ async def test_a_busy_recorder_does_not_hold_back_readings(
     """A database migration can keep the recorder busy for minutes."""
     await outage(hass, sunny, freezer)
     free = asyncio.Event()
-    sunny.connect_error = None
     until = START + timedelta(hours=4, minutes=20)
     with patch.object(Recorder, "async_block_till_done", lambda _self: free.wait()):
-        while dt_util.utcnow() < until:
-            freezer.tick(STEP)
-            produce(sunny, dt_util.utcnow())
-            with patch_all_discovered_devices([generate_ble_device(address=ADDRESS, name=NAME)]):
-                inject_advert(hass)
-                async_fire_time_changed(hass)
-                for _ in range(50):  # waiting for background tasks would wait for the recorder too
-                    await asyncio.sleep(0)
-                await hass.async_block_till_done()
+        await advance(hass, sunny, freezer, until)
         assert curve_reads(sunny) == 1
         assert state_of(hass, "lifetime_energy").state == str(counter(until))
         free.set()
