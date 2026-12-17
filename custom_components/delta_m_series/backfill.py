@@ -42,6 +42,12 @@ def _start(row: StatisticsRow) -> datetime:
     return datetime.fromtimestamp(row["start"], UTC)
 
 
+def _span(gap: Gap) -> str:
+    """The gap's start and end in local time, for log lines."""
+    start, end = (dt_util.as_local(when).isoformat(sep=" ", timespec="seconds") for when in (gap.start, gap.end))
+    return f"from {start} to {end}"
+
+
 def lifetime_rows(gap: Gap, rows: Sequence[StatisticsRow], energy: dict[datetime, float]) -> list[StatisticData]:
     """The hours before the link returned, with the counter rising along the curve.
 
@@ -124,19 +130,12 @@ async def async_fill_gaps(
         try:
             await _fill(hass, name, serial, gap, samples, end)
         except DoesNotFit as err:
-            _LOGGER.warning("Not filling the outage of %s from %s to %s: %s", name, gap.start, gap.end, err)
+            _LOGGER.warning("Not filling the outage of %s %s: %s", name, _span(gap), err)
         except Exception as err:
             if gap.tries + 1 >= FILL_ATTEMPTS:
-                _LOGGER.warning(
-                    "Gave up filling the outage of %s from %s to %s after %s tries: %s",
-                    name,
-                    gap.start,
-                    gap.end,
-                    FILL_ATTEMPTS,
-                    err,
-                )
+                _LOGGER.warning("Gave up filling the outage of %s %s after %s tries: %s", name, _span(gap), FILL_ATTEMPTS, err)
             else:
-                _LOGGER.info("Filling the outage of %s from %s to %s failed, trying again: %s", name, gap.start, gap.end, err)
+                _LOGGER.info("Filling the outage of %s %s failed, trying again: %s", name, _span(gap), err)
                 again.append(replace(gap, tries=gap.tries + 1))
     return again
 
@@ -182,8 +181,7 @@ async def _fill(hass: HomeAssistant, name: str, serial: str, gap: Gap, samples: 
         except Exception as err:
             _LOGGER.info("Filled only the hours of %s, not its 5-minute statistics: %s", power, err)
     await recorder.async_block_till_done()  # the imports only queue the rows
-    start, until = (dt_util.as_local(when).isoformat(sep=" ", timespec="seconds") for when in (gap.start, gap.end))
-    _LOGGER.info("Filled the statistics of %s from %s to %s: %s Wh", name, start, until, gap.missed_wh)
+    _LOGGER.info("Filled the statistics of %s %s: %s Wh", name, _span(gap), gap.missed_wh)
 
 
 async def _fill_fine_power(
