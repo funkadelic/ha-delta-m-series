@@ -1,7 +1,7 @@
 """Polling coordinator for one inverter."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -48,6 +48,7 @@ from .protocol import ProtocolError
 _LOGGER = logging.getLogger(__name__)
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
+type Reader = Callable[[], Awaitable[dict[str, Any]]]
 
 
 class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
@@ -188,7 +189,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         """Read the inverter's own curve after an outage and fill the statistics from it, outside the poll."""
         if "recorder" not in self.hass.config.components or not (gaps := self.gaps.settled(dt_util.utcnow())):
             return
-        answers = await self._read_extra(CURVE_KEYS, CURVE_RETRY_SECONDS)
+        answers = await self._read_extra(CURVE_KEYS, CURVE_RETRY_SECONDS, self.client.async_read_curve)
         if not answers or None in answers.values():
             return  # asked again later, until the gap has left the curve
         try:
@@ -207,14 +208,14 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
         self.gaps.retry(await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, end))
 
-    async def _read_extra(self, keys: Sequence[str], seconds: int) -> dict[str, Any] | None:
+    async def _read_extra(self, keys: Sequence[str], seconds: int, read: Reader | None = None) -> dict[str, Any] | None:
         """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""
         now = dt_util.utcnow()
         if self.client.link_down or now < self._due.get(keys[0], now):
             return None
         self._due[keys[0]] = now + timedelta(seconds=seconds)
         try:
-            answers = await self.client.async_read(keys)
+            answers = await (read() if read else self.client.async_read(keys))
         except Exception as err:
             _LOGGER.debug("Read of %s from %s failed: %s", keys[0], self.name, err)
             repeated = keys[0] in self._failing

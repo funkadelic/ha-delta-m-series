@@ -37,7 +37,7 @@ from .protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
-BY_KEY = {read.key: read for read in (*READS, *CURVE_READS)}
+BY_KEY = {read.key: read for read in READS}
 
 
 class DeltaClient:
@@ -67,7 +67,13 @@ class DeltaClient:
 
     async def async_read(self, keys: Sequence[str]) -> dict[str, Any]:
         """Read allowlisted keys in order; any failure drops the link before it propagates."""
-        reads = [BY_KEY[key] for key in keys]
+        return await self._read([BY_KEY[key] for key in keys])
+
+    async def async_read_curve(self) -> dict[str, Any]:
+        """Select the stored power curve's window and read it, in the app's order."""
+        return await self._read(CURVE_READS)
+
+    async def _read(self, reads: Sequence[Read]) -> dict[str, Any]:
         async with self._lock:
             if self._stopped:
                 raise BleakError("client stopped")
