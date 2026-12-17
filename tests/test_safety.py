@@ -20,6 +20,7 @@ from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, FakeInverter, inject_advert
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "delta_m_series"
 MODULES = sorted(PACKAGE.glob("*.py"))
 ALLOWED_PROTOCOL_NAMES = {
+    "CURVE_READS",
     "NOTIFY_UUID",
     "READS",
     "WRITE_UUID",

@@ -1,7 +1,7 @@
 """Delta M-series BLE protocol: frame building, CRCs, reassembly and decoding.
 
 No Home Assistant imports, so it can be tested and reused on its own.
-Only the read requests in READS are ever built; there is no generic sender.
+Only the requests in READS and CURVE_READS are ever built; there is no generic sender.
 """
 
 from __future__ import annotations
@@ -44,9 +44,9 @@ def crc16_modbus(data: bytes) -> int:
     return _crc16(data, 0xFFFF)
 
 
-def _serial_request(cmd: int, sub: int) -> bytes:
-    """Build a Delta serial read request with no data bytes."""
-    body = bytes((_REQ, _ADDR, 2, cmd, sub))
+def _serial_request(cmd: int, sub: int, data: bytes = b"") -> bytes:
+    """Build a Delta serial request; only the power curve window carries data."""
+    body = bytes((_REQ, _ADDR, 2 + len(data), cmd, sub)) + data
     return bytes((_STX,)) + body + crc16_arc(body).to_bytes(2, "little") + bytes((_ETX,))
 
 
@@ -199,4 +199,26 @@ READS: tuple[Read, ...] = (
     *(Read(f"raw_{c:02x}{s:02x}", _serial_request(c, s), bytes) for c, s in ((0x01, 0x33), (0x73, 0x2E), (0x78, 0x02))),
     *(Read(f"raw_{c:02x}{s:02x}", _serial_request(c, s), bytes) for c, s in ((0x79, 0x02), (0x79, 0x03), (0x7B, 0x01))),
     *(Read(f"raw_{register:04x}", _modbus_request(register), bytes) for register in (0xC557, 0xC559)),
+)
+
+
+def _window(key: str, sub: int, value: int) -> Read:
+    """A request that selects which samples to read; the inverter must echo it."""
+    data = value.to_bytes(2, "big")
+
+    def echoed(reply: bytes) -> int:
+        if reply != data:
+            raise ProtocolError(f"{key} answered {reply.hex(' ')}, sent {data.hex(' ')}")
+        return value
+
+    return Read(key, _serial_request(0x78, sub, data), echoed)
+
+
+# The stored power curve: select the newest 193 samples (16 h), then read them, at most 63 per reply.
+# Fixed frames from the app, sent in this order; a trial on both models changed no setting.
+CURVE_READS: tuple[Read, ...] = (
+    _window("curve_count", 0xE4, 193),
+    _window("curve_zero", 0xE5, 0),  # always 0 from the app, meaning unknown
+    _window("curve_offset", 0xE6, 0),  # samples back from now
+    *(Read(f"curve_{part}", _serial_request(0x78, 0x67), bytes) for part in range(1, 5)),  # each continues the last
 )

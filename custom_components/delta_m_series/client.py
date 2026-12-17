@@ -23,11 +23,21 @@ from .const import (
     READ_BUDGET_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
 )
-from .protocol import NOTIFY_UUID, READS, WRITE_UUID, FrameAssembler, ProtocolError, Read, ValueNotAvailable, parse_reply
+from .protocol import (
+    CURVE_READS,
+    NOTIFY_UUID,
+    READS,
+    WRITE_UUID,
+    FrameAssembler,
+    ProtocolError,
+    Read,
+    ValueNotAvailable,
+    parse_reply,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-BY_KEY = {read.key: read for read in READS}
+BY_KEY = {read.key: read for read in (*READS, *CURVE_READS)}
 
 
 class DeltaClient:

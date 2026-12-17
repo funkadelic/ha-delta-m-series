@@ -6,7 +6,7 @@ from typing import Any
 
 from bleak.exc import BleakError
 
-from custom_components.delta_m_series.protocol import READS, WRITE_UUID
+from custom_components.delta_m_series.protocol import CURVE_READS, READS, WRITE_UUID
 
 from .captured import (
     CODE_REPLIES,
@@ -18,7 +18,7 @@ from .captured import (
     SERIAL_REPLY,
 )
 
-_KEY_BY_REQUEST = {read.request: read.key for read in READS}
+_ALL_READS = (*READS, *CURVE_READS)
 
 
 class FakeBleakClient:
@@ -39,8 +39,9 @@ class FakeBleakClient:
             raise BleakError("not connected")
         assert char == WRITE_UUID
         assert response is False
-        assert data in _KEY_BY_REQUEST, f"write is not an allowlisted read: {data.hex(' ')}"
-        key = _KEY_BY_REQUEST[data]
+        keys = [read.key for read in _ALL_READS if read.request == data]
+        assert keys, f"write is not an allowlisted read: {data.hex(' ')}"
+        key = keys[self.writes.count(data) % len(keys)]  # the curve reads repeat one request
         self.writes.append(data)
         if key in self._inverter.errors:
             raise self._inverter.errors[key]

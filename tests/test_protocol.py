@@ -3,6 +3,7 @@
 import pytest
 
 from custom_components.delta_m_series.protocol import (
+    CURVE_READS,
     READS,
     FrameAssembler,
     ProtocolError,
@@ -13,6 +14,7 @@ from custom_components.delta_m_series.protocol import (
 )
 
 from .captured import (
+    CAPTURED_CURVE_REQUESTS,
     CAPTURED_REQUESTS,
     CODE_REPLIES,
     M4_DAY_REPLIES,
@@ -47,6 +49,11 @@ def h(text: str) -> bytes:
 
 def test_allowlist_matches_app_requests_exactly():
     assert {r.key: r.request.hex(" ") for r in READS} == CAPTURED_REQUESTS
+
+
+def test_curve_requests_match_app_requests_exactly():
+    """The only frames with data bytes: any other window or value has never been tried on an inverter."""
+    assert {r.key: r.request.hex(" ") for r in CURVE_READS} == CAPTURED_CURVE_REQUESTS
 
 
 def test_allowlist_never_contains_clock_or_unknown_commands():
