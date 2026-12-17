@@ -21,6 +21,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
 from .const import CURVE_ERROR_SHARE, CURVE_ERROR_WH, DOMAIN, FILL_ATTEMPTS
@@ -121,7 +122,7 @@ async def async_fill_gaps(
     again = []
     for gap in gaps:
         try:
-            await _fill(hass, serial, gap, samples, end)
+            await _fill(hass, name, serial, gap, samples, end)
         except DoesNotFit as err:
             _LOGGER.warning("Not filling the outage of %s from %s to %s: %s", name, gap.start, gap.end, err)
         except Exception as err:
@@ -140,7 +141,7 @@ async def async_fill_gaps(
     return again
 
 
-async def _fill(hass: HomeAssistant, serial: str, gap: Gap, samples: Sequence[int], end: datetime) -> None:
+async def _fill(hass: HomeAssistant, name: str, serial: str, gap: Gap, samples: Sequence[int], end: datetime) -> None:
     """Write one gap's missing hours; raises DoesNotFit, before writing anything, if the numbers do not fit."""
     registry = er.async_get(hass)
     lifetime = registry.async_get_entity_id("sensor", DOMAIN, f"{serial}_lifetime_energy")
@@ -181,7 +182,8 @@ async def _fill(hass: HomeAssistant, serial: str, gap: Gap, samples: Sequence[in
         except Exception as err:
             _LOGGER.info("Filled only the hours of %s, not its 5-minute statistics: %s", power, err)
     await recorder.async_block_till_done()  # the imports only queue the rows
-    _LOGGER.info("Filled the statistics from %s to %s: %s Wh", gap.start, gap.end, gap.missed_wh)
+    start, until = (dt_util.as_local(when).isoformat(sep=" ", timespec="seconds") for when in (gap.start, gap.end))
+    _LOGGER.info("Filled the statistics of %s from %s to %s: %s Wh", name, start, until, gap.missed_wh)
 
 
 async def _fill_fine_power(

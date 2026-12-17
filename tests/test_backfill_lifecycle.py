@@ -115,4 +115,4 @@ async def test_a_fill_is_logged_once_written(
         assert "Filled the statistics" not in caplog.text
         release.set()
         await hass.async_block_till_done(wait_background_tasks=True)
-    assert "Filled the statistics" in caplog.text
+    assert "Filled the statistics of M4-TL-US 7890 from " in caplog.text
