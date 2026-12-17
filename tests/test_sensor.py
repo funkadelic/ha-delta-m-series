@@ -183,11 +183,11 @@ async def test_a_refused_pv_power_read_costs_no_other_reading(
     assert len(fake_inverter.connections) == 1
 
 
-async def test_energy_sensors_default_to_kwh_and_keep_a_chosen_unit(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+async def test_energy_sensors_default_to_kwh_and_stay_wh_where_already_added(
+    hass: HomeAssistant, fake_inverter: FakeInverter
+) -> None:
     """A new sensor reports kWh; one whose registry entry already holds Wh stays in Wh."""
-    registry = er.async_get(hass)
-    created = registry.async_get_or_create("sensor", "delta_m_series", f"{SERIAL}_lifetime_energy")
-    registry.async_update_entity_options(created.entity_id, "sensor", {"unit_of_measurement": "Wh"})
+    er.async_get(hass).async_get_or_create("sensor", "delta_m_series", f"{SERIAL}_lifetime_energy", unit_of_measurement="Wh")
     await setup_entry(hass)
     assert state_of(hass, "lifetime_energy").attributes["unit_of_measurement"] == "Wh"
     assert state_of(hass, "today_energy").attributes["unit_of_measurement"] == "kWh"
