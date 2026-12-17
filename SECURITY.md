@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release gets security fixes. To stay current, update Delta M-Series in HACS.
+Only the latest release gets security fixes. To stay current, update Delta M-Series in the Marketplace.
 
 ## Reporting a vulnerability
 
