@@ -6,15 +6,18 @@ anything but an allowlisted read captured from the app.
 
 import ast
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
 from custom_components.delta_m_series.client import DeltaClient
+from custom_components.delta_m_series.const import GAP_MIN_SECONDS, GAP_SETTLE_SECONDS
 from custom_components.delta_m_series.diagnostics import async_get_config_entry_diagnostics
 
-from .captured import CAPTURED_REQUESTS, M4_NIGHT_REPLIES
+from .captured import CAPTURED_CURVE_REQUESTS, CAPTURED_REQUESTS, CURVE_ECHOES, M4_DAY_VALUES, M4_NIGHT_REPLIES, ack_frame
 from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, FakeInverter, inject_advert, poll, setup_entry
 
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "delta_m_series"
@@ -95,6 +98,30 @@ async def test_every_write_was_captured_from_the_app(
     for writes in [*fake_inverter.connections, *fake_m8.connections]:
         assert writes[0].hex(" ") == CAPTURED_REQUESTS["serial_number"]
         assert {w.hex(" ") for w in writes} <= captured
+
+
+async def test_a_gap_fill_sends_only_frames_the_app_sent(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Filling an outage reads the stored curve, whose window frames must be the app's own too."""
+    hass.config.components.add("recorder")  # the statistics write is not under test
+    parts = {f"curve_{n}": ack_frame(f"curve_{n}", bytes(126)) for n in (1, 2, 3)}
+    fake_inverter.replies |= CURVE_ECHOES | parts | {"curve_4": ack_frame("curve_4", bytes(8))}
+    await setup_entry(hass)
+    fake_inverter.connect_error = BleakError("out of range")
+    fake_inverter.drop()
+    await poll(hass, freezer, seconds=GAP_MIN_SECONDS + 1)
+    fake_inverter.connect_error = None
+    value = M4_DAY_VALUES["lifetime_energy"] + 500
+    fake_inverter.replies["lifetime_energy"] = ack_frame("lifetime_energy", value.to_bytes(8, "big"))
+    await poll(hass, freezer)
+    with patch("custom_components.delta_m_series.backfill.async_fill_gaps", return_value=[]) as fill:
+        await poll(hass, freezer, seconds=GAP_SETTLE_SECONDS + 1)
+
+    fill.assert_awaited_once()
+    writes = [w.hex(" ") for connection in fake_inverter.connections for w in connection]
+    assert CAPTURED_CURVE_REQUESTS["curve_1"] in writes
+    assert set(writes) <= {*CAPTURED_REQUESTS.values(), *CAPTURED_CURVE_REQUESTS.values()}
 
 
 @pytest.mark.parametrize("key", ["not_a_key", "curve_2"])
