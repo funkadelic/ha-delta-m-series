@@ -1,9 +1,10 @@
 """Sensors for one Delta M-series inverter."""
 
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, override
 
-from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription, SensorExtraStoredData
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -12,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import CONF_MODEL, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
+from .gaps import Gap
 
 PARALLEL_UPDATES = 0
 
@@ -21,7 +23,11 @@ async def async_setup_entry(
 ) -> None:
     """Add the inverter's sensors."""
     keys = MODEL_KEYS[entry.data[CONF_MODEL]]
-    async_add_entities(DeltaSensor(entry.runtime_data, description) for description in DESCRIPTIONS if description.key in keys)
+    async_add_entities(
+        (LifetimeSensor if description.key == "lifetime_energy" else DeltaSensor)(entry.runtime_data, description)
+        for description in DESCRIPTIONS
+        if description.key in keys
+    )
     async_add_entities([LastEventSensor(entry.runtime_data, LAST_EVENT)])
     async_add_entities(ZigbeeSensor(entry.runtime_data, description) for description in ZIGBEE_DESCRIPTIONS)
 
@@ -66,6 +72,47 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
             # Counters are cumulative: keep the last good value through failed polls.
             return super().available or self.native_value is not None
         return super().available and self.native_value is not None
+
+
+@dataclass
+class ReadingStoredData(SensorExtraStoredData):
+    """The value to restore, plus the last accepted reading and its time, and the outages not filled yet."""
+
+    reading: tuple[datetime, int] | None
+    gaps: tuple[Gap, ...]
+
+    @override
+    def as_dict(self) -> dict[str, Any]:
+        at, value = self.reading or (None, None)
+        gaps = [asdict(gap) | {"start": gap.start.isoformat(), "end": gap.end.isoformat()} for gap in self.gaps]
+        return super().as_dict() | {"read_at": at and at.isoformat(), "read_value": value, "gaps": gaps}
+
+
+class LifetimeSensor(DeltaSensor):
+    """Lifetime energy, which also remembers when it was read: a state's own time moves with every restart."""
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        stored = await self.async_get_last_extra_data()
+        if stored is None or self.coordinator.gaps.last is not None:
+            return
+        data = stored.as_dict()
+        try:
+            stored_gaps = data.get("gaps", [])
+            gaps = [Gap(**gap | {key: datetime.fromisoformat(gap[key]) for key in ("start", "end")}) for gap in stored_gaps]
+        except KeyError, TypeError, ValueError:
+            gaps = []  # stored by another version: the outages are lost, the sensor is not
+        self.coordinator.gaps.restore(gaps)
+        if (at := dt_util.parse_datetime(data.get("read_at") or "")) is not None:
+            self.coordinator.gaps.note(data["read_value"], at)
+
+    @property
+    @override
+    def extra_restore_state_data(self) -> ReadingStoredData:
+        return ReadingStoredData(
+            self.native_value, self.native_unit_of_measurement, self.coordinator.gaps.last, self.coordinator.gaps.pending
+        )
 
 
 class LastEventSensor(DeltaSensor):

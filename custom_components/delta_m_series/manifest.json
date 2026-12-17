@@ -1,6 +1,9 @@
 {
   "domain": "delta_m_series",
   "name": "Delta M-Series",
+  "after_dependencies": [
+    "recorder"
+  ],
   "bluetooth": [
     {
       "connectable": true,

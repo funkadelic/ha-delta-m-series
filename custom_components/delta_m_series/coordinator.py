@@ -1,7 +1,8 @@
 """Polling coordinator for one inverter."""
 
+import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -19,6 +20,7 @@ from .client import DeltaClient
 from .const import (
     CONF_MODEL,
     CONF_PAUSED,
+    CURVE_RETRY_SECONDS,
     DOMAIN,
     EVENT_LOG_KEYS,
     EVENT_LOG_SECONDS,
@@ -39,12 +41,15 @@ from .const import (
 from .data import InverterData, device_info
 from .event_log import decode_log
 from .firmware import firmware_line, replaces
+from .gaps import Gap, GapTracker
 from .guards import LifetimeGuard, TodayGuard
+from .power_curve import CURVE_KEYS, CURVE_PARTS, decode_curve
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
+type Reader = Callable[[], Awaitable[dict[str, Any]]]
 
 
 class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
@@ -66,6 +71,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._nak_streak = 0
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
+        self.gaps = GapTracker()
+        self._filling: asyncio.Task[None] | None = None  # the outage fill running beside the polls
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
@@ -89,8 +96,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             await self.client.async_pause()
             self.last_update_success = False
         else:
-            self.client.paused = False
-            self._due, self.zigbee = {}, {}  # a cut-off read is due again, and the old link state is not current
+            self.client.resume()
+            self._due, self._failing, self._firmware_retry_at, self.zigbee = {}, set(), None, {}  # nothing from before counts
             self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
             # Not eager: the service call must not wait for a connect.
             self.config_entry.async_create_background_task(
@@ -131,12 +138,18 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         # Not night yet: a stray NAK must not blank the live readings.
         if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
             values.update((key, getattr(last, key)) for key in LIVE_KEYS)
-        values["lifetime_energy"] = self._lifetime.check(values["lifetime_energy"], dt_util.utcnow())
+        read = values["lifetime_energy"]
+        values["lifetime_energy"] = self._lifetime.check(read, dt_util.utcnow())
+        if read is not None and read == values["lifetime_energy"]:
+            self.gaps.note(read, dt_util.utcnow())
+        elif read is not None:
+            self.gaps.doubt()
         values["today_energy"] = self._today.check(values["today_energy"])
         data = InverterData(**values)
         await self._read_firmware()
         await self._read_events()
         await self._read_zigbee()
+        self._start_fill()
         return data
 
     async def _read_firmware(self) -> None:
@@ -174,14 +187,34 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         if answers is not None:
             self.zigbee = answers
 
-    async def _read_extra(self, keys: Sequence[str], seconds: int) -> dict[str, Any] | None:
+    def _start_fill(self) -> None:
+        """Fill settled outages outside the poll: the curve read and a busy recorder can take minutes."""
+        gaps = self.gaps.settled(dt_util.utcnow())  # first: this also drops the outages the curve no longer covers
+        if not gaps or "recorder" not in self.hass.config.components or (self._filling and not self._filling.done()):
+            return
+        self._filling = self.config_entry.async_create_background_task(self.hass, self._fill(gaps), name=f"{self.name} fill")
+
+    async def _fill(self, gaps: list[Gap]) -> None:
+        from .backfill import async_fill_gaps  # needs the recorder's own packages
+
+        answers = await self._read_extra(CURVE_KEYS, CURVE_RETRY_SECONDS, self.client.async_read_curve)
+        if not answers or None in answers.values():
+            return  # asked again later, until the gap has left the curve
+        try:
+            samples = decode_curve(answers[key] for key in CURVE_PARTS)
+        except ProtocolError as err:
+            _LOGGER.debug("Power curve of %s: %s", self.name, err)
+            return
+        self.gaps.filled(gaps, await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow()))
+
+    async def _read_extra(self, keys: Sequence[str], seconds: int, read: Reader | None = None) -> dict[str, Any] | None:
         """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""
         now = dt_util.utcnow()
         if self.client.link_down or now < self._due.get(keys[0], now):
             return None
         self._due[keys[0]] = now + timedelta(seconds=seconds)
         try:
-            answers = await self.client.async_read(keys)
+            answers = await (read() if read else self.client.async_read(keys))
         except Exception as err:
             _LOGGER.debug("Read of %s from %s failed: %s", keys[0], self.name, err)
             repeated = keys[0] in self._failing

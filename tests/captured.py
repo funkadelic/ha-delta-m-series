@@ -1,8 +1,8 @@
 """The app capture, a synthetic serial and real M4 replies (midday and night) for tests; none carries a real serial."""
 
-from custom_components.delta_m_series.protocol import READS, crc16_arc, crc16_modbus
+from custom_components.delta_m_series.protocol import CURVE_READS, READS, crc16_arc, crc16_modbus
 
-_REQUESTS = {read.key: read.request for read in READS}
+_REQUESTS = {read.key: read.request for read in (*READS, *CURVE_READS)}
 
 # Requests the app sent, byte for byte. Every allowlisted read must match one.
 CAPTURED_REQUESTS = {
@@ -38,6 +38,18 @@ CAPTURED_REQUESTS = {
     "raw_7b01": "02 05 01 02 7b 01 8f 0c 03",
     "raw_c557": "01 65 c5 57 00 01 01 1e",
     "raw_c559": "01 65 c5 59 00 01 60 dd",
+}
+# The only requests with data bytes, also from the app.
+CAPTURED_CURVE_REQUESTS = {
+    "curve_count": "02 05 01 04 78 e4 00 c1 3c 16 03",
+    "curve_zero": "02 05 01 04 78 e5 00 00 ac 46 03",
+    "curve_offset": "02 05 01 04 78 e6 00 00 5c 46 03",
+    **{f"curve_{part}": "02 05 01 02 78 67 0f d6 03" for part in range(1, 5)},
+}
+CURVE_ECHOES = {  # as captured
+    "curve_count": "02 06 01 04 78 e4 00 c1 0f 16 03",
+    "curve_zero": "02 06 01 04 78 e5 00 00 9f 46 03",
+    "curve_offset": "02 06 01 04 78 e6 00 00 6f 46 03",
 }
 
 # The serial number reply arrives as two notifications at MTU 23.

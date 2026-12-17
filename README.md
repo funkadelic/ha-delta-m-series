@@ -29,9 +29,7 @@ At night the inverter stops answering for the AC and PV string sensors, so they 
 
 This is an M8-TL-US on its device page:
 
-<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-sensors.png" alt="The Sensors card: AC current, frequency, power and voltage, Lifetime energy, PV power, current and voltage of three PV strings, and Today's energy" width="320"></picture>
-<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-configuration.png" alt="The Configuration card with the Pause polling switch" width="320"></picture>
-<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-diagnostic.png" alt="The Diagnostic card: Error code, Last event, Status code, ZigBee PAN ID, ZigBee signal and ZigBee status" width="320"></picture>
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-page.png" alt="The device page. Sensors card: AC current, frequency, power and voltage, Lifetime energy, PV power, current and voltage of three PV strings, and Today's energy. Configuration card: the Pause polling switch. Diagnostic card: Error code, Last event, Status code, ZigBee PAN ID, ZigBee signal and ZigBee status" width="640"></picture>
 
 ### How often it updates
 
@@ -39,6 +37,14 @@ This is an M8-TL-US on its device page:
 - Once the inverter goes to sleep (it has stopped producing, usually around dusk), it is read every 5 minutes, and every 30 minutes after sunset. That leaves the M Professional or M Tool app more time to connect. Reading speeds up again when the inverter wakes.
 - **Today's energy** resets at midnight on the inverter. It can take up to about an hour for the reset to show.
 - The ZigBee sensors are read every 5 minutes by day and about every 30 minutes at night, and the event log once an hour.
+
+### Outages
+
+The inverter keeps producing while Home Assistant can't reach it, for example during a pause or a restart, and it stores its own power curve. Once the connection is back, the integration reads that curve and fills the missing hours of **Lifetime energy** and **AC power** in Home Assistant's long-term statistics. The Energy dashboard then shows the production in the hours it happened, not all at once.
+
+- It covers outages of 10 minutes to 16 hours. Longer ones stay as they are.
+- The inverter stores one sample every 5 minutes without a time, so energy near the edge of an hour can land in the hour next to it.
+- **Today's energy** and the detailed history graphs are not filled.
 
 ### Event log
 
@@ -58,6 +64,10 @@ content: |-
 ```
 
 An event the integration can't name yet shows its raw bytes instead. An event without a readable date shows `unknown` as its time, and the **Last event** sensor skips it.
+
+### Pause polling
+
+Each inverter has a **Pause polling** switch on its device page. Turn it on and Home Assistant disconnects from that inverter and stays away until you turn it off. Use it when you want to connect with Delta's M Professional or M Tool app, because the inverter accepts one Bluetooth connection at a time and Home Assistant normally holds it. For what the sensors show during a pause, see [Using the M Professional or M Tool app](#using-the-m-professional-or-m-tool-app).
 
 ### Diagnostics
 
@@ -106,6 +116,8 @@ There is nothing to enter. Home Assistant reads the model and serial number from
 1. Go to **Settings > Dashboards > Energy**.
 2. Under **Solar panels**, select **Add solar production**.
 3. Choose the inverter's **Lifetime energy** sensor and save. With two inverters, add each one.
+
+The same dialog has an optional power sensor. Choose the inverter's **AC power** sensor there and the dashboard also shows what the inverter is producing right now.
 
 If another meter in Home Assistant already measures the same solar production, add only one of them. With both, the dashboard counts your production twice.
 
