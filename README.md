@@ -115,6 +115,8 @@ There is nothing to enter. Home Assistant reads the model and serial number from
 2. Under **Solar panels**, select **Add solar production**.
 3. Choose the inverter's **Lifetime energy** sensor and save. With two inverters, add each one.
 
+The same dialog has an optional power sensor. Choose the inverter's **AC power** sensor there and the dashboard also shows what the inverter is producing right now.
+
 If another meter in Home Assistant already measures the same solar production, add only one of them. With both, the dashboard counts your production twice.
 
 ## Using the M Professional or M Tool app
