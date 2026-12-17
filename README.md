@@ -67,7 +67,7 @@ An event the integration can't name yet shows its raw bytes instead. An event wi
 
 ### Pause polling
 
-Each inverter has a **Pause polling** switch on its device page. Turn it on and Home Assistant disconnects from that inverter and stays away until you turn it off. Use it when you want to connect with Delta's M Professional or M Tool app, because the inverter accepts one Bluetooth connection at a time and Home Assistant normally holds it. [Using the M Professional or M Tool app](#using-the-m-professional-or-m-tool-app) covers what the sensors show during a pause.
+Each inverter has a **Pause polling** switch on its device page. Turn it on and Home Assistant disconnects from that inverter and stays away until you turn it off. Use it when you want to connect with Delta's M Professional or M Tool app, because the inverter accepts one Bluetooth connection at a time and Home Assistant normally holds it. For what the sensors show during a pause, see [Using the M Professional or M Tool app](#using-the-m-professional-or-m-tool-app).
 
 ### Diagnostics
 
