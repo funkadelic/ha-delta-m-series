@@ -1,6 +1,8 @@
 """An outage fill runs beside the polls, one at a time, and keeps its outage until the statistics are written."""
 
 import asyncio
+import logging
+import threading
 from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
@@ -9,6 +11,7 @@ from unittest.mock import patch
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import Recorder
+from homeassistant.components.recorder.tasks import ImportStatisticsTask
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.restore_state import async_get
 from homeassistant.util import dt as dt_util
@@ -91,3 +94,25 @@ async def test_a_fill_that_keeps_failing_is_given_up(
     assert curve_reads(sunny) == FILL_ATTEMPTS
     assert caplog.text.count("Gave up filling the outage of M4-TL-US 7890") == 1
     assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == 0
+
+
+async def test_a_fill_is_logged_once_written(
+    hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The imports only queue the rows; the log must not claim them before the recorder has them."""
+    caplog.set_level(logging.INFO, logger="custom_components.delta_m_series")
+    await outage(hass, sunny, freezer)
+    release = threading.Event()
+    real = ImportStatisticsTask.run
+
+    def held(task: ImportStatisticsTask, instance: Recorder) -> None:
+        release.wait(10)
+        real(task, instance)
+
+    with patch.object(ImportStatisticsTask, "run", held):
+        await advance(hass, sunny, freezer, START + timedelta(hours=4, minutes=20))
+        assert curve_reads(sunny) == 1
+        assert "Filled the statistics" not in caplog.text
+        release.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert "Filled the statistics" in caplog.text

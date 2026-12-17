@@ -180,6 +180,7 @@ async def _fill(hass: HomeAssistant, serial: str, gap: Gap, samples: Sequence[in
             await _fill_fine_power(hass, power, metadata[power][1], gap, samples, end)
         except Exception as err:
             _LOGGER.info("Filled only the hours of %s, not its 5-minute statistics: %s", power, err)
+    await recorder.async_block_till_done()  # the imports only queue the rows
     _LOGGER.info("Filled the statistics from %s to %s: %s Wh", gap.start, gap.end, gap.missed_wh)
 
 
