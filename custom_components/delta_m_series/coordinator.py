@@ -97,7 +97,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self.last_update_success = False
         else:
             self.client.resume()
-            self._due, self.zigbee = {}, {}  # a cut-off read is due again, and the old link state is not current
+            self._due, self._failing, self._firmware_retry_at, self.zigbee = {}, set(), None, {}  # nothing from before counts
             self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
             # Not eager: the service call must not wait for a connect.
             self.config_entry.async_create_background_task(
@@ -189,8 +189,8 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     def _start_fill(self) -> None:
         """Fill settled outages outside the poll: the curve read and a busy recorder can take minutes."""
-        busy = self._filling is not None and not self._filling.done()
-        if busy or "recorder" not in self.hass.config.components or not (gaps := self.gaps.settled(dt_util.utcnow())):
+        gaps = self.gaps.settled(dt_util.utcnow())  # first: this also drops the outages the curve no longer covers
+        if not gaps or "recorder" not in self.hass.config.components or (self._filling and not self._filling.done()):
             return
         self._filling = self.config_entry.async_create_background_task(self.hass, self._fill(gaps), name=f"{self.name} fill")
 

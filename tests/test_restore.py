@@ -201,3 +201,16 @@ async def test_unload_during_the_first_read_releases_the_link(hass: HomeAssistan
     await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert not fake_inverter.clients[1].is_connected
+
+
+async def test_unreadable_stored_outages_do_not_cost_the_sensor(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
+    """Another version may have stored them differently."""
+    entry = await setup_entry(hass)
+    entity_id = state_of(hass, "lifetime_energy").entity_id
+    await hass.config_entries.async_unload(entry.entry_id)
+    stored = {"native_value": 5, "native_unit_of_measurement": "Wh", "gaps": [{"start": "soon"}]}
+    mock_restore_cache_with_extra_data(hass, [(State(entity_id, "0"), stored)])
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert state_of(hass, "lifetime_energy").state != "unavailable"
+    assert entry.runtime_data.gaps.pending == ()

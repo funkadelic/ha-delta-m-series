@@ -98,7 +98,11 @@ class LifetimeSensor(DeltaSensor):
         if stored is None or self.coordinator.gaps.last is not None:
             return
         data = stored.as_dict()
-        gaps = [Gap(**gap | {key: datetime.fromisoformat(gap[key]) for key in ("start", "end")}) for gap in data.get("gaps", [])]
+        try:
+            stored_gaps = data.get("gaps", [])
+            gaps = [Gap(**gap | {key: datetime.fromisoformat(gap[key]) for key in ("start", "end")}) for gap in stored_gaps]
+        except KeyError, TypeError, ValueError:
+            gaps = []  # stored by another version: the outages are lost, the sensor is not
         self.coordinator.gaps.restore(gaps)
         if (at := dt_util.parse_datetime(data.get("read_at") or "")) is not None:
             self.coordinator.gaps.note(data["read_value"], at)

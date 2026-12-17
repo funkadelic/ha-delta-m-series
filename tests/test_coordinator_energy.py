@@ -3,10 +3,14 @@
 import logging
 
 import pytest
+from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
-from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, ack_frame, nak_frame
+from custom_components.delta_m_series.const import GAP_MIN_SECONDS
+from custom_components.delta_m_series.power_curve import CURVE_SPAN
+
+from .captured import M4_DAY_REPLIES, M4_DAY_VALUES, M4_NIGHT_REPLIES, ack_frame, nak_frame
 from .conftest import FakeInverter, poll, setup_entry, state_of
 
 
@@ -122,3 +126,19 @@ async def test_today_follows_the_midnight_reset_one_poll_late(
     fake_inverter.replies["today_energy"] = nak_frame("today_energy")
     await poll(hass, freezer)
     assert state_of(hass, "today_energy").state == "0"
+
+
+async def test_without_a_recorder_an_outage_is_still_dropped_once_the_curve_has_lost_it(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Nothing fills it there, so it would be kept, and stored, for good."""
+    entry = await setup_entry(hass)
+    fake_inverter.connect_error = BleakError("out of range")
+    fake_inverter.drop()
+    await poll(hass, freezer, seconds=GAP_MIN_SECONDS + 1)
+    fake_inverter.connect_error = None
+    fake_inverter.replies["lifetime_energy"] = lifetime(M4_DAY_VALUES["lifetime_energy"] + 500)
+    await poll(hass, freezer)
+    assert len(entry.runtime_data.gaps.pending) == 1
+    await poll(hass, freezer, seconds=int(CURVE_SPAN.total_seconds()) + 1)
+    assert entry.runtime_data.gaps.pending == ()

@@ -16,6 +16,7 @@ from custom_components.delta_m_series.const import (
     ADVERT_WAIT_SECONDS,
     NAK_BACKOFF_COUNT,
     NIGHT_POLL_SECONDS,
+    ZIGBEE_SECONDS,
 )
 
 from .captured import M4_NIGHT_REPLIES, SERIAL, ack_frame
@@ -136,3 +137,16 @@ async def test_a_new_address_changes_nothing_about_the_pause(hass: HomeAssistant
     inject_advert(hass, NEW_ADDRESS)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert fake_inverter.connect_addresses[-1] == NEW_ADDRESS
+
+
+async def test_a_failure_before_the_pause_does_not_count_after_it(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Two failures in a row wait an hour for the next try; one on each side of a pause are not in a row."""
+    fake_inverter.errors["zigbee_status"] = BleakError("boom")
+    await setup_entry(hass)
+    await set_pause(hass, True)
+    await resume(hass)
+    del fake_inverter.errors["zigbee_status"]
+    await poll(hass, freezer, seconds=ZIGBEE_SECONDS + 1)
+    assert state_of(hass, "zigbee_signal").state == "-51"
