@@ -88,7 +88,7 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 
 ## Supported inverters
 
-| Model | Tested | PV strings with sensors |
+| Model | Tested | PV strings with sensors created in HA |
 |---|---|---|
 | M4-TL-US | Yes | 2 |
 | M5-TL-US | No | 2 |
