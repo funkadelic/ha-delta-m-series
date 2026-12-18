@@ -3,6 +3,14 @@
 ## [0.7.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.6.0...v0.7.0) (2026-12-18)
 
 
+### What's new
+
+- Home Assistant now shows an issue under **Settings > Repairs** when it hasn't been able to read an inverter for 2 hours or more. The issue goes away with the next reading, and you won't see it while **Pause polling** is on.
+- You also get an issue there when Home Assistant can't fill in the production it missed during an outage, for example because the outage lasted more than 16 hours. It gives the time of the outage.
+- Status code, Error code, ZigBee status, ZigBee PAN ID and the **Pause polling** switch now have their own icons.
+- When you add an inverter, the form now says which inverters are in the list: those in Bluetooth range that you haven't set up yet.
+- The README has two automation examples: a notification when the inverter logs an event, and one when there is plenty of solar power.
+
 ### Added
 
 * add icons, setup help text and automation examples ([#36](https://github.com/funkadelic/ha-delta-m-series/issues/36)) ([3eec151](https://github.com/funkadelic/ha-delta-m-series/commit/3eec151284ccf1096ae10fe2e4d9a43bbceaa612))
