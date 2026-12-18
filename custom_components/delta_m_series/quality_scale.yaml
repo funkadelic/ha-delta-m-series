@@ -93,8 +93,8 @@ rules:
     status: todo
     comment: There is no icons.json.
   reconfiguration-flow:
-    status: todo
-    comment: There is no reconfigure flow.
+    status: exempt
+    comment: An entry holds only the inverter's identity and Bluetooth address, and discovery updates the address.
   repair-issues:
     status: todo
     comment: Only an untested-model notice exists; no repair for problems the user can fix.
