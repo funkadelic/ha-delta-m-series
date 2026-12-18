@@ -58,7 +58,6 @@ async def test_day_readings_reach_home_assistant(
     assert len(writes) == 1 + len(FIRMWARE_KEYS) + len(EVENT_LOG_KEYS) + len(ZIGBEE_KEYS) + 3 * len(MODEL_KEYS[MODEL])
     assert fake_inverter.connect_addresses == [ADDRESS]
     assert fake_inverter.max_attempts == [2]
-    assert fake_inverter.retry_addresses == [ADDRESS]
 
 
 @pytest.mark.parametrize("cause", ["unheard", "no_slot"])

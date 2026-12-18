@@ -97,7 +97,6 @@ class FakeInverter:
         self.clients: list[FakeBleakClient] = []
         self.connect_addresses: list[str] = []
         self.max_attempts: list[int] = []
-        self.retry_addresses: list[str] = []  # address the retry device callback resolves
         self.while_connecting: Callable[[], None] = lambda: None  # runs before the link comes up
 
     @property
@@ -115,8 +114,6 @@ class FakeInverter:
     ) -> FakeBleakClient:
         self.connect_addresses.append(device.address)
         self.max_attempts.append(max_attempts)
-        if (callback := _kwargs.get("ble_device_callback")) is not None:
-            self.retry_addresses.append(callback().address)
         self.while_connecting()
         if self.connect_error is not None:
             raise self.connect_error

@@ -128,19 +128,21 @@ async def test_the_log_says_which_inverter_a_line_is_about(
 ) -> None:
     """The soak check parses these lines, so the whole wording is pinned."""
     caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
-    await setup_entry(hass)
-    await setup_entry(hass, address=M8_ADDRESS, model=M8_MODEL)
+    names = [(await setup_entry(hass)).title, (await setup_entry(hass, address=M8_ADDRESS, model=M8_MODEL)).title]
     fake_inverter.replies.update({key: nak_frame(key) for key in ("ac_power", "ac_voltage", "ac_current", "ac_frequency")})
     for _ in range(3):
         await poll(hass, freezer)
 
     messages = caplog.messages
-    for address in (ADDRESS, M8_ADDRESS):
-        pattern = re.compile(rf"Connected to {address} in \d+\.\d+ s, serial read in \d+ ms")
+    for name in names:
+        pattern = re.compile(rf"Connected to {name} in \d+\.\d+ s, serial read in \d+ ms")
         assert len([m for m in messages if pattern.fullmatch(m)]) == 1
     assert [m for m in messages if m.startswith("Polling")] == ["Polling M4-TL-US 7890 every 300 s"]
     fetched = re.compile(r"Finished fetching M4-TL-US 7890 data in \d+\.\d+ seconds \(success: True\)")
     assert [m for m in messages if fetched.fullmatch(m)]
+    # Users paste this log into public issues.
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components.delta_m_series")]
+    assert not [m for m in ours if ADDRESS in m or M8_ADDRESS in m]
 
 
 def test_the_energy_guard_lines_keep_their_wording(caplog: pytest.LogCaptureFixture) -> None:

@@ -16,7 +16,7 @@ from custom_components.delta_m_series.const import ADVERT_GAP_MAX_SECONDS, CLIEN
 from custom_components.delta_m_series.protocol import ProtocolError
 
 from .captured import SERIAL, ack_frame
-from .conftest import ADDRESS, FakeInverter, inject_advert, poll, setup_entry
+from .conftest import FakeInverter, inject_advert, poll, setup_entry
 
 SERIAL_REQUEST = BY_KEY["serial_number"].request
 POLL_REQUESTS = [BY_KEY[key].request for key in POLL_KEYS]
@@ -51,7 +51,7 @@ async def test_idle_release_after_no_reads(
     await link.async_read(POLL_KEYS)
     await go_idle(hass, freezer)
     assert not fake_inverter.clients[0].is_connected
-    assert f"Disconnected from {ADDRESS} after 40 s idle" in caplog.text
+    assert "Disconnected from M4-TL-US 7890 after 40 s idle" in caplog.text
 
     inject_advert(hass)
     await link.async_read(POLL_KEYS)

@@ -43,11 +43,12 @@ BY_KEY = {read.key: read for read in READS}
 class DeltaClient:
     """One inverter's BLE link; connects on demand and replaces a dead link."""
 
-    def __init__(self, hass: HomeAssistant, address: str, serial: str, suffix: str, paused: bool = False) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, name: str, serial: str, suffix: str, paused: bool = False) -> None:
         self.serial = serial
         self._suffix = suffix
         self._hass = hass
         self._address = address
+        self._name = name  # for log lines, which users paste into public issues
         self._lock = asyncio.Lock()
         self._client: BleakClientWithServiceCache | None = None
         self._assembler = FrameAssembler()
@@ -125,7 +126,7 @@ class DeltaClient:
             return  # the running read re-arms the timer
         async with self._lock:
             if self._client is not None and self._client.is_connected:
-                _LOGGER.debug("Disconnected from %s after %s s idle", self._address, CLIENT_IDLE_DISCONNECT_SECONDS)
+                _LOGGER.debug("Disconnected from %s after %s s idle", self._name, CLIENT_IDLE_DISCONNECT_SECONDS)
                 await self._drop()
 
     def _stop_idle_timer(self) -> None:
@@ -137,10 +138,10 @@ class DeltaClient:
         if self._client is not None and self._client.is_connected:
             return self._client
         device = await async_find_device(self._hass, self._address, self.adverts)
-        _LOGGER.debug("Connecting to %s", self._address)
+        _LOGGER.debug("Connecting to %s", self._name)
         async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
             started = time.monotonic()
-            client, connected = await async_open_link(self._hass, device, self._address, self._on_disconnect)
+            client, connected = await async_open_link(device, self._address, self._on_disconnect)
             try:
                 # The inverter drops a link whose first request is not the serial read.
                 await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))
@@ -158,7 +159,7 @@ class DeltaClient:
                 raise
         _LOGGER.debug(
             "Connected to %s in %.2f s, serial read in %.0f ms",
-            self._address,
+            self._name,
             connected - started,
             (time.monotonic() - connected) * 1000,
         )
