@@ -14,7 +14,7 @@ from homeassistant.components.recorder.statistics import get_metadata
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.delta_m_series.backfill import fine_power_rows, measured_start, power_rows
+from custom_components.delta_m_series.backfill import DoesNotFit, fine_power_rows, lifetime_rows, measured_start, power_rows
 from custom_components.delta_m_series.gaps import Gap
 
 from .backfill_support import START, STEP, curve_reads, hours, outage, run, watts
@@ -144,3 +144,10 @@ def test_rows_after_the_return_do_not_move_the_start() -> None:
         {"start": (START + STEP * n).timestamp(), "state": state} for n, state in ((0, None), (1, 150), (2, 150), (12, 900))
     ]
     assert measured_start(gap, rows) == Gap(START + STEP * 2, gap.end, 150, 900)
+
+
+@pytest.mark.parametrize("rows", [[], [{"start": START.timestamp(), "state": None, "sum": None}]])
+def test_missing_statistics_are_not_reported_as_an_edit(rows: list[Any]) -> None:
+    """The warning is all a user has to go on, and a fresh install has no edits."""
+    with pytest.raises(DoesNotFit, match="no hourly statistics near the outage"):
+        lifetime_rows(Gap(START, START + timedelta(hours=2), 0, 500), rows, {})

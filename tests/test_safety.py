@@ -128,7 +128,7 @@ async def test_a_gap_fill_sends_only_frames_the_app_sent(
 async def test_unknown_key_writes_nothing(hass: HomeAssistant, fake_inverter: FakeInverter, key: str) -> None:
     """A key outside the allowlist, or a curve part without its window, must fail before anything is written."""
     inject_advert(hass)
-    client = DeltaClient(hass, ADDRESS, "", "")
+    client = DeltaClient(hass, ADDRESS, "", "", "")
     with pytest.raises(KeyError):
         await client.async_read(["firmware_system", key])
     assert fake_inverter.connections == []

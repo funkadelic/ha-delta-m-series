@@ -58,7 +58,6 @@ async def test_day_readings_reach_home_assistant(
     assert len(writes) == 1 + len(FIRMWARE_KEYS) + len(EVENT_LOG_KEYS) + len(ZIGBEE_KEYS) + 3 * len(MODEL_KEYS[MODEL])
     assert fake_inverter.connect_addresses == [ADDRESS]
     assert fake_inverter.max_attempts == [2]
-    assert fake_inverter.retry_addresses == [ADDRESS]
 
 
 @pytest.mark.parametrize("cause", ["unheard", "no_slot"])
@@ -83,7 +82,8 @@ async def test_serial_mismatch_publishes_nothing(
         assert state.state == "unavailable"
     assert not fake_inverter.clients[0].is_connected
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
-    assert any("expected serial OAG0000000000" in message for message in errors)
+    assert any(f"expected the serial ending 0000, read another ending {SERIAL[-4:]}" in message for message in errors)
+    assert not [message for message in errors if "OAG0000000000" in message or SERIAL in message]
 
 
 async def test_foreign_serial_is_not_adopted_by_a_key_only_entry(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:

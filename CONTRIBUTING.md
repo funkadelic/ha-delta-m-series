@@ -1,6 +1,6 @@
 # Contributing to Delta M-Series
 
-To report a problem, open an issue at https://github.com/funkadelic/ha-delta-m-series/issues with your Delta M-Series and Home Assistant versions, your inverter model, how Home Assistant reaches it (a Bluetooth adapter or an ESPHome Bluetooth proxy), and a debug log. Remove the inverter serial number from the log first.
+To report a problem, open an issue at https://github.com/funkadelic/ha-delta-m-series/issues with your Delta M-Series and Home Assistant versions, your inverter model, how Home Assistant reaches it (a Bluetooth adapter or an ESPHome Bluetooth proxy), and a debug log. Remove the inverter's serial number and Bluetooth address from the log first.
 
 ## Setting up
 

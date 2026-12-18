@@ -103,7 +103,7 @@ def fake_m8(fake_inverter: FakeInverter) -> FakeInverter:
 async def link(hass: HomeAssistant, fake_inverter: FakeInverter) -> AsyncGenerator[DeltaClient]:
     """A client with no coordinator that hears injected adverts, stopped at teardown so no idle timer lingers."""
     inject_advert(hass)
-    delta = DeltaClient(hass, ADDRESS, "", "")
+    delta = DeltaClient(hass, ADDRESS, "M4-TL-US 7890", "", "")
     unregister = bluetooth.async_register_advertisement_callback(hass, lambda _info: delta.adverts.heard(), ADDRESS)
     yield delta
     unregister()

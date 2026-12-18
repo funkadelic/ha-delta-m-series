@@ -21,7 +21,7 @@ from custom_components.delta_m_series.const import (
 )
 
 from .captured import M4_NIGHT_REPLIES, SERIAL
-from .conftest import ADDRESS, FakeInverter, inject_advert, poll, setup_entry, state_of
+from .conftest import FakeInverter, inject_advert, poll, setup_entry, state_of
 
 SERIAL_REQUEST = BY_KEY["serial_number"].request
 
@@ -202,10 +202,10 @@ async def test_setup_and_connects_are_logged(
     caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
     await setup_entry(hass)
     assert caplog.text.count("Setting up entry M4-TL-US 7890") == 1
-    assert caplog.text.count(f"Connecting to {ADDRESS}") == 1
+    assert caplog.text.count("Connecting to M4-TL-US 7890") == 1
 
     await fail_poll(hass, fake_inverter, freezer)
     fake_inverter.connect_error = BleakError("busy")
     inject_advert(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert caplog.text.count(f"Connecting to {ADDRESS}") == 2
+    assert caplog.text.count("Connecting to M4-TL-US 7890") == 2

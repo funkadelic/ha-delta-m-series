@@ -5,6 +5,7 @@ from collections.abc import Callable
 from functools import partial
 
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, BleakNotFoundError, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
@@ -28,7 +29,7 @@ async def async_find_device(hass: HomeAssistant, address: str, adverts: AdvertWa
 
 
 async def async_open_link(
-    hass: HomeAssistant, device: BLEDevice, address: str, on_disconnect: OnDisconnect
+    device: BLEDevice, address: str, name: str, on_disconnect: OnDisconnect
 ) -> tuple[BleakClientWithServiceCache, float]:
     """Connect; return the client and when the link came up."""
     # on_disconnect gets this cell: when the link came up, or when a failed attempt ended.
@@ -37,12 +38,14 @@ async def async_open_link(
         client = await establish_connection(
             BleakClientWithServiceCache,
             device,
-            address,
+            name,
             disconnected_callback=partial(on_disconnect, up),
-            max_attempts=CONNECT_ATTEMPTS,
-            # A retry may need a different proxy than the first attempt.
-            ble_device_callback=lambda: bluetooth.async_ble_device_from_address(hass, address, connectable=True) or device,
+            max_attempts=CONNECT_ATTEMPTS,  # Home Assistant picks the proxy again for each one
         )
+    except BleakError as err:
+        # The connector adds the address to its message, which ends up in logs that users post.
+        err.args = (str(err).replace(f" - {address}", "").replace(address, name),)
+        raise
     finally:
         up[0] = time.monotonic()
     return client, up[0]

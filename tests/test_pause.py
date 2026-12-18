@@ -97,7 +97,7 @@ async def test_a_read_queued_behind_the_pause_opens_nothing(fake_inverter: FakeI
 
 async def test_only_the_client_changes_its_pause_state(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
     inject_advert(hass)
-    link = DeltaClient(hass, ADDRESS, "", "", paused=True)
+    link = DeltaClient(hass, ADDRESS, "", "", "", paused=True)
     with pytest.raises(BleakNotFoundError, match="paused"):
         await link.async_read(POLL_KEYS)
     assert fake_inverter.clients == []
