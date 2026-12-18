@@ -8,9 +8,10 @@ from typing import Any
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
+from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import SUN_EVENT_SUNRISE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, sun
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
@@ -85,6 +86,18 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
     def device_info(self) -> DeviceInfo:
         """The inverter's device page, shared by every platform."""
         return device_info(self.config_entry, self.client.serial)
+
+    @callback
+    def on_advert(self, info: BluetoothServiceInfoBleak) -> None:
+        """Note a connectable advert, and retry at once when a failed poll left the link down."""
+        if not info.connectable:
+            return
+        self.client.adverts.heard()
+        if self.client.link_down and not self.last_update_success and not self.client.paused:
+            # Not eager: HA stores the advert only after this callback returns.
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_request_refresh(), name=f"{self.name} advert refresh", eager_start=False
+            )
 
     async def async_set_paused(self, paused: bool) -> None:
         """Release the inverter for another app, or take polling up again on the next advert."""
