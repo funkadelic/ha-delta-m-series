@@ -1,0 +1,13 @@
+{
+  "entity": {
+    "sensor": {
+      "status_code": {"default": "mdi:information-outline"},
+      "error_code": {"default": "mdi:alert-circle-outline"},
+      "zigbee_status": {"default": "mdi:zigbee"},
+      "zigbee_pan_id": {"default": "mdi:identifier"}
+    },
+    "switch": {
+      "pause": {"default": "mdi:play-circle-outline", "state": {"on": "mdi:pause-circle-outline"}}
+    }
+  }
+}

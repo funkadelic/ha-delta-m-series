@@ -6,9 +6,7 @@ rules:
   appropriate-polling: done
   brands: done
   common-modules: done
-  config-flow:
-    status: todo
-    comment: The form fields have no data_description text.
+  config-flow: done
   config-flow-test-coverage: done
   dependency-transparency:
     status: exempt
@@ -87,9 +85,7 @@ rules:
     comment: The diagnostic sensors are enabled by default.
   entity-translations: done
   exception-translations: done
-  icon-translations:
-    status: todo
-    comment: There is no icons.json.
+  icon-translations: done
   reconfiguration-flow:
     status: exempt
     comment: An entry holds only the inverter's identity and Bluetooth address, and discovery updates the address.
