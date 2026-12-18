@@ -106,12 +106,13 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         _LOGGER.debug("%s %s", "Paused" if paused else "Resumed", self.name)
         self.async_update_listeners()
 
-    def seed(self, key: str, value: int) -> None:
-        """Continue an energy guard from the value stored before a restart."""
-        if key == "lifetime_energy":
-            self._lifetime.seed(value)
-        else:
-            self._today.seed(value)
+    def seed_lifetime(self, value: int) -> None:
+        """Continue the lifetime guard from the value stored before a restart."""
+        self._lifetime.seed(value)
+
+    def seed_today(self, value: int) -> None:
+        """Continue today's guard from the value stored before a restart."""
+        self._today.seed(value)
 
     def _asleep_seconds(self) -> int:
         """The wait while the inverter sleeps: longer with the sun down, but ending at sunrise."""

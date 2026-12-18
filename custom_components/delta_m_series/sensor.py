@@ -1,10 +1,11 @@
 """Sensors for one Delta M-series inverter."""
 
+from abc import abstractmethod
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, override
 
-from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntityDescription, SensorExtraStoredData
+from homeassistant.components.sensor import RestoreSensor, SensorEntity, SensorEntityDescription, SensorExtraStoredData
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -24,7 +25,7 @@ async def async_setup_entry(
     """Add the inverter's sensors."""
     keys = MODEL_KEYS[entry.data[CONF_MODEL]]
     async_add_entities(
-        (LifetimeSensor if description.key == "lifetime_energy" else DeltaSensor)(entry.runtime_data, description)
+        ENERGY_SENSORS.get(description.key, DeltaSensor)(entry.runtime_data, description)
         for description in DESCRIPTIONS
         if description.key in keys
     )
@@ -32,11 +33,10 @@ async def async_setup_entry(
     async_add_entities(ZigbeeSensor(entry.runtime_data, description) for description in ZIGBEE_DESCRIPTIONS)
 
 
-class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
+class DeltaSensor(CoordinatorEntity[DeltaCoordinator], SensorEntity):
     """A reading from the coordinator's latest poll."""
 
     _attr_has_entity_name = True
-    _restored: int | None = None
 
     def __init__(self, coordinator: DeltaCoordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator)
@@ -45,33 +45,59 @@ class DeltaSensor(CoordinatorEntity[DeltaCoordinator], RestoreSensor):
         self._attr_unique_id = f"{serial}_{description.key}"
         self._attr_device_info = coordinator.device_info
 
-    @override
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        # Once this reading has landed, an older stored value must not replace it.
-        if self.entity_description.device_class is not SensorDeviceClass.ENERGY or self.native_value is not None:
-            return
-        last = await self.async_get_last_sensor_data()
-        lowest = 1 if self.entity_description.key == "lifetime_energy" else 0  # today's energy is 0 until dawn
-        if last is not None and type(last.native_value) is int and last.native_value >= lowest:
-            self._restored = last.native_value
-            self.coordinator.seed(self.entity_description.key, last.native_value)
-
     @property
     @override
     def native_value(self) -> Any:
         if (data := self.coordinator.data_or_none) is None:
-            return self._restored
+            return None
         # Description keys are InverterData field names.
         return getattr(data, self.entity_description.key)
 
     @property
     @override
     def available(self) -> bool:
-        if self.entity_description.device_class is SensorDeviceClass.ENERGY:
-            # Counters are cumulative: keep the last good value through failed polls.
-            return super().available or self.native_value is not None
         return super().available and self.native_value is not None
+
+
+class EnergySensor(DeltaSensor, RestoreSensor):
+    """An energy counter, which continues from its stored value after a restart."""
+
+    _lowest = 0  # the smallest stored value that can be real
+    _restored: int | None = None
+
+    @abstractmethod
+    def _seed(self, value: int) -> None:
+        """Continue this counter's guard from the stored value."""
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Once this reading has landed, an older stored value must not replace it.
+        if self.native_value is not None:
+            return
+        last = await self.async_get_last_sensor_data()
+        if last is not None and type(last.native_value) is int and last.native_value >= self._lowest:
+            self._restored = last.native_value
+            self._seed(last.native_value)
+
+    @property
+    @override
+    def native_value(self) -> Any:
+        return self._restored if self.coordinator.data_or_none is None else super().native_value
+
+    @property
+    @override
+    def available(self) -> bool:
+        # Counters are cumulative: keep the last good value through failed polls.
+        return self.coordinator.last_update_success or self.native_value is not None
+
+
+class TodaySensor(EnergySensor):
+    """Today's energy, a real 0 from midnight until dawn."""
+
+    @override
+    def _seed(self, value: int) -> None:
+        self.coordinator.seed_today(value)
 
 
 @dataclass
@@ -88,8 +114,14 @@ class ReadingStoredData(SensorExtraStoredData):
         return super().as_dict() | {"read_at": at and at.isoformat(), "read_value": value, "gaps": gaps}
 
 
-class LifetimeSensor(DeltaSensor):
+class LifetimeSensor(EnergySensor):
     """Lifetime energy, which also remembers when it was read: a state's own time moves with every restart."""
+
+    _lowest = 1  # a stored 0 means the counter was never read
+
+    @override
+    def _seed(self, value: int) -> None:
+        self.coordinator.seed_lifetime(value)
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -113,6 +145,9 @@ class LifetimeSensor(DeltaSensor):
         return ReadingStoredData(
             self.native_value, self.native_unit_of_measurement, self.coordinator.gaps.last, self.coordinator.gaps.pending
         )
+
+
+ENERGY_SENSORS: dict[str, type[EnergySensor]] = {"lifetime_energy": LifetimeSensor, "today_energy": TodaySensor}
 
 
 class LastEventSensor(DeltaSensor):
