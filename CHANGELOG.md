@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.7.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.6.0...v0.7.0) (2026-12-18)
+
+
+### What's new
+
+- Home Assistant now shows an issue under **Settings > Repairs** when it hasn't been able to read an inverter for 2 hours or more. The issue goes away with the next reading, and you won't see it while **Pause polling** is on.
+- You also get an issue there when Home Assistant can't fill in the production it missed during an outage, for example because the outage lasted more than 16 hours. It gives the time of the outage.
+- Status code, Error code, ZigBee status, ZigBee PAN ID and the **Pause polling** switch now have their own icons.
+- When you add an inverter, the form now says which inverters are in the list: those in Bluetooth range that you haven't set up yet.
+- The README has two automation examples: a notification when the inverter logs an event, and one when there is plenty of solar power.
+
+### Added
+
+* add icons, setup help text and automation examples ([#36](https://github.com/funkadelic/ha-delta-m-series/issues/36)) ([3eec151](https://github.com/funkadelic/ha-delta-m-series/commit/3eec151284ccf1096ae10fe2e4d9a43bbceaa612))
+* warn in Repairs about an unreachable inverter or an unfilled outage ([#40](https://github.com/funkadelic/ha-delta-m-series/issues/40)) ([ca490be](https://github.com/funkadelic/ha-delta-m-series/commit/ca490be915d19838bc707496b27f139a0ec279b4))
+
+
+### Fixed
+
+* warn when an outage fill misses the 5-minute statistics ([#37](https://github.com/funkadelic/ha-delta-m-series/issues/37)) ([ffa8b22](https://github.com/funkadelic/ha-delta-m-series/commit/ffa8b2227fa8cfb9fc8423e56427790e34bdeffc))
+
+
+### Other Changes
+
+* settle three open quality scale rules as exempt ([#39](https://github.com/funkadelic/ha-delta-m-series/issues/39)) ([3b4a55f](https://github.com/funkadelic/ha-delta-m-series/commit/3b4a55f1d06d99c77b03c45ba495ea0e66b52470))
+
 ## [0.6.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 
