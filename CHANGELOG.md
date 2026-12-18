@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.6.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### What's new
+
+- You can now add the M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US to Home Assistant. These models have not been tested yet, so some readings may be missing or wrong. After you add one, Home Assistant shows an issue under **Settings > Repairs** with a link to send a report.
+- On the M10-4-TL-US, only the first three of its four PV strings have their own voltage and current sensors. PV power still includes all four.
+- The device page now shows the power and safety firmware versions when either one is 1.1.0. Before, it left both out.
+
+### Added
+
+* set up the other US M-series models as untested ([#26](https://github.com/funkadelic/ha-delta-m-series/issues/26)) ([05b5cde](https://github.com/funkadelic/ha-delta-m-series/commit/05b5cdec054661f633b28cd02732032b4d2edbfa))
+* translate the reasons an inverter shows as unavailable ([#30](https://github.com/funkadelic/ha-delta-m-series/issues/30)) ([29ee796](https://github.com/funkadelic/ha-delta-m-series/commit/29ee79652a216a56143b0b9b983f0262cf12f75e))
+
+
+### Fixed
+
+* decode AC power by the width of the reply ([#25](https://github.com/funkadelic/ha-delta-m-series/issues/25)) ([ce88924](https://github.com/funkadelic/ha-delta-m-series/commit/ce88924b315535d731124038135167ede0ac92b4))
+* show power and safety firmware 1.1.0 when it is the real version ([#32](https://github.com/funkadelic/ha-delta-m-series/issues/32)) ([3cec22f](https://github.com/funkadelic/ha-delta-m-series/commit/3cec22f89c1b137fdbd66cb1f3f45d1be3d7425e))
+
+
+### Changed
+
+* give the energy sensors their own class ([#29](https://github.com/funkadelic/ha-delta-m-series/issues/29)) ([5137450](https://github.com/funkadelic/ha-delta-m-series/commit/5137450ab21e206e9001be46c4764beeb4bcfa28))
+* move the optional reads out of the coordinator ([#33](https://github.com/funkadelic/ha-delta-m-series/issues/33)) ([f50d072](https://github.com/funkadelic/ha-delta-m-series/commit/f50d0729cbd1879498c5c6ce3567661bf81b38cc))
+* remove two constants nothing reads ([#24](https://github.com/funkadelic/ha-delta-m-series/issues/24)) ([0a86fe5](https://github.com/funkadelic/ha-delta-m-series/commit/0a86fe5fd1d04efb4782933243f4b20753801372))
+* tidy the reconnect and disconnect code ([#31](https://github.com/funkadelic/ha-delta-m-series/issues/31)) ([88c97d7](https://github.com/funkadelic/ha-delta-m-series/commit/88c97d777e83c33207895a169a6f6328eb4b16eb))
+
+
+### Other Changes
+
+* add mutmut mutation testing ([#34](https://github.com/funkadelic/ha-delta-m-series/issues/34)) ([31b92e6](https://github.com/funkadelic/ha-delta-m-series/commit/31b92e6554fd7f360a87ca92eeb1abad211a9599))
+* add quality scale file ([#28](https://github.com/funkadelic/ha-delta-m-series/issues/28)) ([5c97cde](https://github.com/funkadelic/ha-delta-m-series/commit/5c97cdec4ffbedcb5f40d206c6f76762e15b877d))
+* check the energy guards at their exact limits ([#35](https://github.com/funkadelic/ha-delta-m-series/issues/35)) ([7cc54f0](https://github.com/funkadelic/ha-delta-m-series/commit/7cc54f047f8ef4c3190925e1fdb602d850d57ad2))
+
 ## [0.5.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.4.0...v0.5.0) (2026-12-17)
 
 
