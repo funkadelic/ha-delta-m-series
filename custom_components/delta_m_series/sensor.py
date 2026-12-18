@@ -8,12 +8,12 @@ from typing import Any, override
 from homeassistant.components.sensor import RestoreSensor, SensorEntity, SensorEntityDescription, SensorExtraStoredData
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_MODEL, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
+from .entity import DeltaEntity
 from .gaps import Gap
 
 PARALLEL_UPDATES = 0
@@ -33,17 +33,12 @@ async def async_setup_entry(
     async_add_entities(ZigbeeSensor(entry.runtime_data, description) for description in ZIGBEE_DESCRIPTIONS)
 
 
-class DeltaSensor(CoordinatorEntity[DeltaCoordinator], SensorEntity):
+class DeltaSensor(DeltaEntity, SensorEntity):
     """A reading from the coordinator's latest poll."""
 
-    _attr_has_entity_name = True
-
     def __init__(self, coordinator: DeltaCoordinator, description: SensorEntityDescription) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
-        serial = coordinator.client.serial
-        self._attr_unique_id = f"{serial}_{description.key}"
-        self._attr_device_info = coordinator.device_info
 
     @property
     @override

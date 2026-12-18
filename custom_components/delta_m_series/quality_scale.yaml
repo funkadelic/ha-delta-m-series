@@ -5,9 +5,7 @@ rules:
     comment: The integration registers no actions.
   appropriate-polling: done
   brands: done
-  common-modules:
-    status: todo
-    comment: Sensors and the switch each define their own entity setup; there is no shared entity base module.
+  common-modules: done
   config-flow:
     status: todo
     comment: The form fields have no data_description text.
