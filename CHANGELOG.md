@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.6.0...v0.7.0) (2026-12-18)
+
+
+### Added
+
+* add icons, setup help text and automation examples ([#36](https://github.com/funkadelic/ha-delta-m-series/issues/36)) ([3eec151](https://github.com/funkadelic/ha-delta-m-series/commit/3eec151284ccf1096ae10fe2e4d9a43bbceaa612))
+* warn in Repairs about an unreachable inverter or an unfilled outage ([#40](https://github.com/funkadelic/ha-delta-m-series/issues/40)) ([ca490be](https://github.com/funkadelic/ha-delta-m-series/commit/ca490be915d19838bc707496b27f139a0ec279b4))
+
+
+### Fixed
+
+* warn when an outage fill misses the 5-minute statistics ([#37](https://github.com/funkadelic/ha-delta-m-series/issues/37)) ([ffa8b22](https://github.com/funkadelic/ha-delta-m-series/commit/ffa8b2227fa8cfb9fc8423e56427790e34bdeffc))
+
+
+### Other Changes
+
+* settle three open quality scale rules as exempt ([#39](https://github.com/funkadelic/ha-delta-m-series/issues/39)) ([3b4a55f](https://github.com/funkadelic/ha-delta-m-series/commit/3b4a55f1d06d99c77b03c45ba495ea0e66b52470))
+
 ## [0.6.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 
