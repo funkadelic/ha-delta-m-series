@@ -40,12 +40,16 @@ PV3_KEYS: Final = ("pv3_voltage", "pv3_current")  # an M4 has no third string an
 CODE_KEYS: Final = ("status_code", "error_code")
 # Set up from Delta's model list, not yet confirmed by an owner; each asks for a report.
 UNTESTED_MODELS: Final = ("M5-TL-US", "M6-TL-US", "M10-TL-US", "M10-4-TL-US")
-_THREE_STRINGS: Final = (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS)
+_TWO_TRACKERS: Final = (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS)
+_THREE_TRACKERS: Final = (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS)
+# Tracker counts from Delta's M-series datasheet (rev 16.1); no PV4 read was ever captured, so the M10-4 shows three of four.
 MODEL_KEYS: Final = {  # per model, in read order
-    "M4-TL-US": (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS),
-    "M8-TL-US": _THREE_STRINGS,
-    # Read like an M8; a model without a third string may answer those reads with noise, as the M4 does.
-    **dict.fromkeys(UNTESTED_MODELS, _THREE_STRINGS),
+    "M4-TL-US": _TWO_TRACKERS,
+    "M5-TL-US": _TWO_TRACKERS,
+    "M6-TL-US": _THREE_TRACKERS,
+    "M8-TL-US": _THREE_TRACKERS,
+    "M10-TL-US": _TWO_TRACKERS,
+    "M10-4-TL-US": _THREE_TRACKERS,
 }
 
 # Lifetime energy bounds, keyed on the advertised model; untested models assume the number in the name is kW.

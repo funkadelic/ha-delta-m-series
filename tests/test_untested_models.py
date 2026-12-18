@@ -1,4 +1,4 @@
-"""Untested models are set up like an M8 and ask their owner for a report."""
+"""Untested models are set up like the tested ones and ask their owner for a report."""
 
 import json
 from pathlib import Path
@@ -8,11 +8,11 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
 from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN, UNTESTED_MODELS
+from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN, MODEL_KEYS, UNTESTED_MODELS
 
 from .captured import M8_SERIAL, M8_STATES
 from .conftest import M8_ADDRESS, FakeInverter, inject_advert, setup_entry, state_of
@@ -22,7 +22,7 @@ COMPONENT = Path(__file__).parent.parent / "custom_components" / "delta_m_series
 
 @pytest.mark.parametrize("model", UNTESTED_MODELS)
 async def test_an_untested_model_is_set_up_and_asks_for_a_report(hass: HomeAssistant, fake_m8: FakeInverter, model: str) -> None:
-    """A discovered untested model reads the M8 list and raises one issue whose link holds no identity."""
+    """A discovered untested model gets its tracker sensors and raises one issue whose link holds no identity."""
     inject_advert(hass, M8_ADDRESS, f"{model}  SN: 7890")
     await hass.async_block_till_done(wait_background_tasks=True)
     (flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
@@ -34,7 +34,11 @@ async def test_an_untested_model_is_set_up_and_asks_for_a_report(hass: HomeAssis
     (entry,) = hass.config_entries.async_entries(DOMAIN)
     assert entry.state is ConfigEntryState.LOADED
     assert entry.unique_id == M8_SERIAL
-    assert state_of(hass, "pv3_voltage", M8_SERIAL).state == M8_STATES["pv3_voltage"]
+    pv3 = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{M8_SERIAL}_pv3_voltage")
+    if "pv3_voltage" in MODEL_KEYS[model]:
+        assert state_of(hass, "pv3_voltage", M8_SERIAL).state == M8_STATES["pv3_voltage"]
+    else:
+        assert pv3 is None
 
     issue = ir.async_get(hass).async_get_issue(DOMAIN, f"untested_model_{entry.entry_id}")
     assert issue is not None

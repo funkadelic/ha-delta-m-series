@@ -49,10 +49,13 @@ def test_the_m4_list_is_the_m8_list_without_the_third_string() -> None:
     assert set(PV3_KEYS) <= set(M8_KEYS)
 
 
+DATASHEET_TRACKERS = {"M5-TL-US": 2, "M6-TL-US": 3, "M10-TL-US": 2, "M10-4-TL-US": 4}
+
+
 @pytest.mark.parametrize("model", UNTESTED_MODELS)
-def test_untested_models_read_like_an_m8_and_are_rated_by_their_number(model: str) -> None:
-    """The rating bounds the lifetime guard, so it comes from the model number."""
-    assert MODEL_KEYS[model] == M8_KEYS
+def test_untested_models_read_their_trackers_and_are_rated_by_their_number(model: str) -> None:
+    """A two-tracker model is never asked for PV3; a fourth tracker has no captured read, so it reads three."""
+    assert MODEL_KEYS[model] == (M8_KEYS if DATASHEET_TRACKERS[model] >= 3 else MODEL_KEYS[MODEL])
     match = re.match(r"M(\d+)", model)
     assert match is not None
     assert RATED_WATTS[model] == int(match[1]) * 1000

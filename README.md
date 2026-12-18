@@ -19,7 +19,7 @@ Each inverter appears as its own device in Home Assistant, with these sensors:
 
 - Lifetime energy and Today's energy
 - AC power, AC voltage, AC current and AC frequency
-- PV power, plus PV voltage and PV current for each PV string, a group of solar panels wired to one input (two on the M4-TL-US, three on the M8-TL-US and the untested models)
+- PV power, plus PV voltage and PV current for each PV string, a group of solar panels wired to one input (two on the M4-TL-US, three on the M8-TL-US; see [Supported inverters](#supported-inverters) for the others)
 - Status code and Error code, shown as the raw numbers the inverter sends.
 - ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's
 
@@ -90,7 +90,7 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 
 The M4-TL-US and M8-TL-US are tested.
 
-The M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US are untested. The integration sets them up like the tested models and reads the same values as on the M8-TL-US, including a third PV string. On a model with two strings the PV3 sensors may be unavailable or wrong. Home Assistant also shows an issue under **Settings > Repairs** with a link to a GitHub report that has the model and the integration version filled in. Please send it with the [diagnostics file](#diagnostics) attached.
+The M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US are untested. The integration sets them up like the tested models, with PV sensors for two strings on the M5-TL-US and M10-TL-US and three on the M6-TL-US. The M10-4-TL-US has four, but only the first three get their own sensors; PV power still includes the fourth. Home Assistant also shows an issue under **Settings > Repairs** with a link to a GitHub report that has the model and the integration version filled in. Please send it with the [diagnostics file](#diagnostics) attached.
 
 See Delta's [M-series page](https://www.delta-americas.com/en-US/products/Solar-Inverters/3998) for the full range.
 
