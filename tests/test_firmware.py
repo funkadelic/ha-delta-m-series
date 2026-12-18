@@ -188,17 +188,58 @@ async def test_placeholder_is_real_after_awake_polls(
     assert asked(fake_inverter.connections[0]) == {"firmware_system": 1, "firmware_power": asks, "firmware_safety": asks}
 
 
-async def test_asleep_placeholder_never_counts(
+def placeholders(inverter: FakeInverter) -> None:
+    """Power and safety answer the stand-in version, with AC power answering."""
+    wake_up(inverter, (1, 1, 0), (1, 1, 0))
+
+
+@pytest.mark.parametrize("middle", ["firmware_nak", "ac_power_nak"])
+async def test_placeholder_run_must_be_unbroken(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, middle: str
+) -> None:
+    """A poll that is not an awake placeholder, in the middle of a run, starts the count again."""
+    placeholders(fake_inverter)
+    entry = await setup_entry(hass)
+    await poll(hass, freezer)
+    if middle == "firmware_nak":
+        fake_inverter.replies["firmware_power"] = nak_frame("firmware_power")
+        fake_inverter.replies["firmware_safety"] = nak_frame("firmware_safety")
+    else:
+        go_to_sleep(fake_inverter)
+        fake_inverter.replies["firmware_power"] = ack_frame("firmware_power", bytes((1, 1, 0)))
+        fake_inverter.replies["firmware_safety"] = ack_frame("firmware_safety", bytes((1, 1, 0)))
+    await poll(hass, freezer)
+    placeholders(fake_inverter)
+    await poll(hass, freezer)
+    assert shown(hass, entry) == "3.2.3"
+    assert asked(fake_inverter.connections[0])["firmware_power"] == 4
+
+
+async def test_placeholder_run_does_not_span_links(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
-    """Placeholder answers while AC power is NAKed do not add up to a real version."""
-    go_to_sleep(fake_inverter)
-    fake_inverter.replies["firmware_power"] = ack_frame("firmware_power", bytes((1, 1, 0)))
-    fake_inverter.replies["firmware_safety"] = ack_frame("firmware_safety", bytes((1, 1, 0)))
+    """Placeholders on one connection do not add to those on the next."""
+    placeholders(fake_inverter)
     entry = await setup_entry(hass)
+    await poll(hass, freezer)
+    fake_inverter.drop()
+    await poll(hass, freezer)
+    assert shown(hass, entry) == "3.2.3"
+    assert [asked(writes)["firmware_power"] for writes in fake_inverter.connections] == [2, 1]
+
+
+async def test_accepted_placeholder_keeps_a_stored_real_line(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A slow wake-up that ends in the stand-in leaves the real versions shown before."""
+    entry = await setup_entry(hass)
+    assert shown(hass, entry) == FULL
+    placeholders(fake_inverter)
+    fake_inverter.drop()
     for _ in range(FIRMWARE_PLACEHOLDER_POLLS + 1):
         await poll(hass, freezer)
-    assert shown(hass, entry) == "3.2.3"
+    assert asked(fake_inverter.connections[1])["firmware_power"] == FIRMWARE_PLACEHOLDER_POLLS
+    assert shown(hass, entry) == FULL
 
 
 async def test_night_restart_keeps_the_complete_line(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
@@ -223,6 +264,9 @@ async def test_night_restart_keeps_the_complete_line(hass: HomeAssistant, fake_i
         (FULL, FULL, False),
         ("3.2.4 (power 1.6.3, safety 1.6.1)", FULL, True),
         ("3.2.4", FULL, False),
+        ("3.2.3 (power 1.1.0, safety 1.1.0)", FULL, False),
+        ("3.2.3 (power 1.1.0, safety 1.1.0)", "3.2.3", True),
+        ("3.2.4 (power 1.1.0, safety 1.1.0)", "3.2.3 (power 1.1.0, safety 1.1.0)", True),
     ],
 )
 def test_a_partial_line_never_replaces_a_complete_one(new: str | None, stored: str | None, expected: bool) -> None:

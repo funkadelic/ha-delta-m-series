@@ -156,11 +156,12 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def _read_firmware(self) -> None:
         """Ask for the versions not answered on this link yet; a failure never fails the poll."""
+        counts, self._placeholders = self._placeholders, {}  # only an unbroken run of placeholders is kept
         if self.client.link_down:
             return  # reconnecting here would hold back the readings just taken
         if self.client.link_count != self._firmware_link:
             self._firmware_link = self.client.link_count
-            self._firmware, self._placeholders = {}, {}
+            self._firmware, counts = {}, {}
         missing = [key for key in FIRMWARE_KEYS if key not in self._firmware]
         if not missing or (self._firmware_retry_at is not None and dt_util.utcnow() < self._firmware_retry_at):
             return
@@ -172,12 +173,10 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             return
         self._firmware_retry_at = None
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
+        if self._nak_streak == 0:
+            self._placeholders = {key: counts.get(key, 0) + 1 for key, value in answers.items() if value == FIRMWARE_PLACEHOLDER}
         for key, value in answers.items():
-            if value == FIRMWARE_PLACEHOLDER:
-                self._placeholders[key] = self._placeholders.get(key, 0) + 1 if self._nak_streak == 0 else 0
-                if self._placeholders[key] < FIRMWARE_PLACEHOLDER_POLLS:
-                    continue
-            if value:
+            if value and (value != FIRMWARE_PLACEHOLDER or self._placeholders.get(key, 0) >= FIRMWARE_PLACEHOLDER_POLLS):
                 self._firmware[key] = value
         self.publish_firmware()
 
