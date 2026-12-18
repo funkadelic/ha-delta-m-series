@@ -71,6 +71,12 @@ def test_decodes_captured_replies(key, reply, value):
     assert read.decode(parse_reply(read.request, h(reply))) == value
 
 
+@pytest.mark.parametrize(("data", "watts"), [("01 80 00", 98_304), ("ff ff ff", 0), ("00 00 80 00", 32_768)])
+def test_ac_power_sign_follows_the_reply_width(data, watts):
+    """Bit 15 is the sign only in a two-byte reply; in a wider one it is part of the number."""
+    assert BY_KEY["ac_power"].decode(h(data)) == watts
+
+
 def test_reassembles_multi_notification_reply():
     asm = FrameAssembler()
     assert asm.feed(h(SERIAL_FRAGMENTS[0])) is None

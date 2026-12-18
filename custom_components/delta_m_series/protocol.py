@@ -135,8 +135,8 @@ def _uint(data: bytes) -> int:
 
 
 def _watts(data: bytes) -> int:
-    value = _uint(data)
-    return 0 if value & 0x8000 else value  # signed: the M8 answers ff ff (-1 W) at dusk
+    _uint(data)  # rejects an empty reply
+    return max(int.from_bytes(data, "big", signed=True), 0)  # signed: the M8 answers ff ff (-1 W) at dusk
 
 
 def _tenths(data: bytes) -> float:
