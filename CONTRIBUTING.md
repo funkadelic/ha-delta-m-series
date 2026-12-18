@@ -63,6 +63,17 @@ The scripts have only been run on Windows so far. They use only portable `bleak`
 - The allowlist test compares every request to captured bytes. A request that isn't in the capture fails it.
 - Serial numbers in tests are synthetic. Never commit a real one.
 
+CI doesn't run mutation testing. Run it by hand from the activated venv, since mutmut calls `mypy` by name. Leave out the module pattern to run the whole integration:
+
+```bash
+. .venv/bin/activate
+pip install --group mutation
+mutmut run --max-children 4 'custom_components.delta_m_series.<module>.*'
+mutmut results
+```
+
+mutmut copies only the integration, the tests and the files in `also_copy` under `[tool.mutmut]` in `pyproject.toml` into `mutants/`. If a test reads another repo-root file, add the file there. mutmut keeps old results, so delete `mutants/` after changing the config, or after renaming or removing a test.
+
 ## Code rules
 
 - Keep integration modules under `custom_components/delta_m_series/` to about 200 lines. Split early.

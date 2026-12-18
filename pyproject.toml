@@ -35,3 +35,49 @@ local_partial_types = true
 warn_unreachable = true
 # scripts/ are author-run PC tools, not part of the integration.
 files = ["custom_components/delta_m_series"]
+
+# Kept out of requirements-test.txt so CI never installs it. Capped below 4 so a
+# config format change fails loudly; 3.10 renamed paths_to_mutate to source_paths.
+[dependency-groups]
+mutation = ["mutmut>=3.10.0,<4"]
+
+[tool.mutmut]
+source_paths = ["custom_components/delta_m_series"]
+# Repo-root files the tests read, plus the integration's non-Python files, which mutmut
+# otherwise copies once and never refreshes.
+also_copy = [
+    "custom_components/delta_m_series/manifest.json",
+    "custom_components/delta_m_series/translations",
+    "scripts",
+    "README.md",
+    "sonar-project.properties",
+    ".release-please-manifest.json",
+    "release-please-config.json",
+]
+# Mutated code runs from mutants/, so coverage and its 100% gate stay off.
+pytest_add_cli_args = [
+    "--no-cov",
+    # Counts write calls in the source, and mutmut puts a copy of the call in every mutant.
+    "--deselect=tests/test_safety.py::test_one_write_site_sending_an_allowlisted_request",
+]
+# Skips each line holding a log call; the continuation lines of a multi-line call are
+# still mutated. mutmut keeps old mutants, so delete mutants/ after editing this.
+do_not_mutate_patterns = ['_LOGGER\.']
+# The default 15x lets a mutant that breaks a loop run for a minute before mutmut stops it.
+timeout_multiplier = 5.0
+# Drops mutants strict mypy rejects, and enum and static/class method mutations with them.
+# no-redef and unreachable are off because they also reject mutants that run.
+type_check_command = [
+    "mypy",
+    "custom_components/delta_m_series",
+    "--output",
+    "json",
+    "--disable-error-code",
+    "unused-ignore",
+    "--disable-error-code",
+    "no-redef",
+    "--disable-error-code",
+    "unreachable",
+]
+# The default, "warn", keeps results from before a dependency or config change.
+on_dependency_change = "rerun"
