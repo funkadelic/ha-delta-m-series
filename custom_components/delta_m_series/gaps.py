@@ -1,13 +1,12 @@
 """Remember the outages in which the inverter kept producing while nothing was read."""
 
-import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from homeassistant.util import dt as dt_util
+
 from .const import GAP_MIN_SECONDS, GAP_MIN_WH, GAP_SETTLE_SECONDS
 from .power_curve import CURVE_SPAN
-
-_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -23,6 +22,12 @@ class Gap:
     @property
     def missed_wh(self) -> int:
         return self.end_wh - self.start_wh
+
+    @property
+    def span(self) -> str:
+        """The start and end in local time, for log lines and the repair issue."""
+        start, end = (dt_util.as_local(when).isoformat(sep=" ", timespec="seconds") for when in (self.start, self.end))
+        return f"from {start} to {end}"
 
 
 class GapTracker:
@@ -44,11 +49,14 @@ class GapTracker:
         """A reading was rejected: the inverter did answer, so the time since the last one is no outage."""
         self.last = None
 
+    def expired(self, now: datetime) -> list[Gap]:
+        """Drop and return the gaps that the inverter's curve no longer covers."""
+        gaps = [gap for gap in self._gaps if gap.start < now - CURVE_SPAN]
+        self._gaps = [gap for gap in self._gaps if gap not in gaps]
+        return gaps
+
     def settled(self, now: datetime) -> list[Gap]:
-        """Gaps old enough that Home Assistant has written its own statistics for them, and still in the curve."""
-        for gap in [gap for gap in self._gaps if gap.start < now - CURVE_SPAN]:
-            _LOGGER.info("Not filling the outage from %s to %s: the inverter's curve no longer covers it", gap.start, gap.end)
-            self._gaps.remove(gap)
+        """Gaps old enough that Home Assistant has written its own statistics for them."""
         return [gap for gap in self._gaps if now - gap.end >= timedelta(seconds=GAP_SETTLE_SECONDS)]
 
     @property

@@ -10,6 +10,7 @@ from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
 from . import backfill_support as support
 from .backfill_support import (
@@ -52,6 +53,7 @@ async def test_a_curve_that_does_not_match_the_counter_is_not_used(
     await unchanged_after_return(hass, sunny, freezer)
     assert "Not filling the outage of M4-TL-US 7890" in caplog.text
     assert "but the counter rose" in caplog.text
+    assert [issue.translation_key for issue in ir.async_get(hass).issues.values()] == ["unfilled_outage"]
     assert curve_reads(sunny) == 1
 
 

@@ -1,12 +1,11 @@
 """Repair issues for an unreachable inverter and an unfilled outage."""
 
-from datetime import datetime
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN, UNREACHABLE_SECONDS
+from .gaps import Gap
 
 
 def _unreachable_id(entry: ConfigEntry) -> str:
@@ -35,15 +34,15 @@ def clear_unreachable(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 @callback
-def raise_unfilled(hass: HomeAssistant, entry: ConfigEntry, start: datetime, span: str) -> None:
+def raise_unfilled(hass: HomeAssistant, entry: ConfigEntry, gap: Gap) -> None:
     """Say that an outage stays unfilled; each outage has its own issue, so ignoring one does not hide the next."""
     ir.async_create_issue(
         hass,
         DOMAIN,
-        f"unfilled_outage_{entry.entry_id}_{int(start.timestamp())}",
+        f"unfilled_outage_{entry.entry_id}_{int(gap.start.timestamp())}",
         config_entry_id=entry.entry_id,
         is_fixable=False,
         severity=ir.IssueSeverity.WARNING,
         translation_key="unfilled_outage",
-        translation_placeholders={"name": entry.title, "span": span},
+        translation_placeholders={"name": entry.title, "span": gap.span},
     )

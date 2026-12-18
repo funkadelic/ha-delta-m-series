@@ -22,7 +22,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
 from .const import CURVE_ERROR_SHARE, CURVE_ERROR_WH, DOMAIN, FILL_ATTEMPTS
@@ -42,12 +41,6 @@ class DoesNotFit(Exception):
 
 def _start(row: StatisticsRow) -> datetime:
     return datetime.fromtimestamp(row["start"], UTC)
-
-
-def _span(gap: Gap) -> str:
-    """The gap's start and end in local time, for log lines."""
-    start, end = (dt_util.as_local(when).isoformat(sep=" ", timespec="seconds") for when in (gap.start, gap.end))
-    return f"from {start} to {end}"
 
 
 def lifetime_rows(gap: Gap, rows: Sequence[StatisticsRow], energy: dict[datetime, float]) -> list[StatisticData]:
@@ -132,13 +125,14 @@ async def async_fill_gaps(
         try:
             await _fill(hass, name, serial, gap, samples, end)
         except DoesNotFit as err:
-            _LOGGER.warning("Not filling the outage of %s %s: %s", name, _span(gap), err)
+            _LOGGER.warning("Not filling the outage of %s %s: %s", name, gap.span, err)
+            raise_unfilled(hass, entry, gap)
         except Exception as err:
             if gap.tries + 1 >= FILL_ATTEMPTS:
-                _LOGGER.warning("Gave up filling the outage of %s %s after %s tries: %s", name, _span(gap), FILL_ATTEMPTS, err)
-                raise_unfilled(hass, entry, gap.start, _span(gap))
+                _LOGGER.warning("Gave up filling the outage of %s %s after %s tries: %s", name, gap.span, FILL_ATTEMPTS, err)
+                raise_unfilled(hass, entry, gap)
             else:
-                _LOGGER.info("Filling the outage of %s %s failed, trying again: %s", name, _span(gap), err)
+                _LOGGER.info("Filling the outage of %s %s failed, trying again: %s", name, gap.span, err)
                 again.append(replace(gap, tries=gap.tries + 1))
     return again
 
@@ -184,7 +178,7 @@ async def _fill(hass: HomeAssistant, name: str, serial: str, gap: Gap, samples: 
         except Exception as err:
             _LOGGER.warning("Filled only the hours of %s, not its 5-minute statistics: %s", power, err)
     await recorder.async_block_till_done()  # the imports only queue the rows
-    _LOGGER.info("Filled the statistics of %s %s: %s Wh", name, _span(gap), gap.missed_wh)
+    _LOGGER.info("Filled the statistics of %s %s: %s Wh", name, gap.span, gap.missed_wh)
 
 
 async def _fill_fine_power(

@@ -32,7 +32,7 @@ from .const import (
 from .data import InverterData, device_info
 from .gaps import Gap, GapTracker
 from .guards import LifetimeGuard, TodayGuard
-from .issues import clear_unreachable, raise_unreachable
+from .issues import clear_unreachable, raise_unfilled, raise_unreachable
 from .optional_reads import OptionalReads
 from .protocol import ProtocolError
 
@@ -165,8 +165,16 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     def _start_fill(self) -> None:
         """Fill settled outages outside the poll: the curve read and a busy recorder can take minutes."""
-        gaps = self.gaps.settled(dt_util.utcnow())  # first: this also drops the outages the curve no longer covers
-        if not gaps or "recorder" not in self.hass.config.components or (self._filling and not self._filling.done()):
+        if self._filling and not self._filling.done():
+            return  # first: an outage being filled now must not expire meanwhile
+        now = dt_util.utcnow()
+        expired, gaps = self.gaps.expired(now), self.gaps.settled(now)
+        if "recorder" not in self.hass.config.components:
+            return
+        for gap in expired:
+            _LOGGER.warning("Not filling the outage of %s %s: the inverter's curve no longer covers it", self.name, gap.span)
+            raise_unfilled(self.hass, self.config_entry, gap)
+        if not gaps:
             return
         self._filling = self.config_entry.async_create_background_task(self.hass, self._fill(gaps), name=f"{self.name} fill")
 

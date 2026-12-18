@@ -34,7 +34,9 @@ def test_a_gap_the_curve_no_longer_covers_is_dropped() -> None:
     tracker.note(1000, NOON)
     tracker.note(1500, minutes(30))
     assert len(tracker.settled(minutes(965))) == 1
-    assert tracker.settled(minutes(966)) == []
+    assert tracker.expired(minutes(965)) == []
+    assert tracker.expired(minutes(966)) == [Gap(NOON, minutes(30), 1000, 1500)]
+    assert tracker.expired(minutes(966)) == []
     assert tracker.settled(minutes(40)) == []
 
 
