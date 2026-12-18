@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
-from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder import get_instance, is_entity_recorded
 from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
 from homeassistant.components.recorder.statistics import (
     StatisticsRow,
@@ -20,7 +20,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy, UnitOfPower
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
@@ -116,6 +116,14 @@ def _in_unit(rows: list[StatisticData], metadata: StatisticMetaData) -> list[Sta
     return rows
 
 
+@callback
+def report_unfilled(hass: HomeAssistant, entry: ConfigEntry, serial: str, gap: Gap) -> None:
+    """Raise a repair issue if the outage leaves energy in the wrong hour of the statistics."""
+    lifetime = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{serial}_lifetime_energy")
+    if lifetime and is_entity_recorded(hass, lifetime) and floor_hour(gap.start) < floor_hour(gap.end):
+        raise_unfilled(hass, entry, gap)
+
+
 async def async_fill_gaps(
     hass: HomeAssistant, entry: ConfigEntry, serial: str, gaps: Sequence[Gap], samples: Sequence[int], end: datetime
 ) -> list[Gap]:
@@ -126,11 +134,11 @@ async def async_fill_gaps(
             await _fill(hass, name, serial, gap, samples, end)
         except DoesNotFit as err:
             _LOGGER.warning("Not filling the outage of %s %s: %s", name, gap.span, err)
-            raise_unfilled(hass, entry, gap)
+            report_unfilled(hass, entry, serial, gap)
         except Exception as err:
             if gap.tries + 1 >= FILL_ATTEMPTS:
                 _LOGGER.warning("Gave up filling the outage of %s %s after %s tries: %s", name, gap.span, FILL_ATTEMPTS, err)
-                raise_unfilled(hass, entry, gap)
+                report_unfilled(hass, entry, serial, gap)
             else:
                 _LOGGER.info("Filling the outage of %s %s failed, trying again: %s", name, gap.span, err)
                 again.append(replace(gap, tries=gap.tries + 1))

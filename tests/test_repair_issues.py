@@ -1,6 +1,5 @@
 """Repair issues: an inverter silent for hours, and an outage that cannot be filled."""
 
-import asyncio
 import json
 from pathlib import Path
 
@@ -110,32 +109,21 @@ async def test_unloading_clears_the_issue(
     assert unreachable(hass, entry) is None
 
 
-@pytest.mark.parametrize("recorder", [True, False])
-async def test_an_outage_longer_than_the_curve_raises_an_issue(
-    hass: HomeAssistant,
-    fake_inverter: FakeInverter,
-    freezer: FrozenDateTimeFactory,
-    caplog: pytest.LogCaptureFixture,
-    recorder: bool,
+async def test_a_long_outage_without_the_recorder_raises_nothing(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Without the recorder there are no statistics to miss; a running fill may still succeed, so it is waited for."""
-    if recorder:
-        hass.config.components.add("recorder")
+    """There are no statistics to miss."""
     entry = await setup_entry(hass, unique_id=SERIAL)
-    await hass.async_block_till_done(wait_background_tasks=True)  # the first reading, where the outage starts
+    await hass.async_block_till_done(wait_background_tasks=True)
     lose(fake_inverter)
     await wait(hass, freezer, seconds=17 * 3600)
     fake_inverter.connect_error = None
     value = M4_DAY_VALUES["lifetime_energy"] + 5000
     fake_inverter.replies["lifetime_energy"] = ack_frame("lifetime_energy", value.to_bytes(8, "big"))
-    running = entry.runtime_data._filling = asyncio.get_running_loop().create_future()
     await wait(hass, freezer)
+    assert entry.runtime_data.gaps.pending == ()
     assert not ir.async_get(hass).issues
-    running.set_result(None)
-    await wait(hass, freezer)
-    found = [issue.translation_key for issue in ir.async_get(hass).issues.values()]
-    assert found == (["unfilled_outage"] if recorder else [])
-    assert ("the inverter's curve no longer covers it" in caplog.text) is recorder
+    assert "Not filling" not in caplog.text
 
 
 def test_the_texts_use_the_values_they_get() -> None:

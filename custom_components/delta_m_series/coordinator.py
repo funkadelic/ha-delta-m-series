@@ -32,7 +32,7 @@ from .const import (
 from .data import InverterData, device_info
 from .gaps import Gap, GapTracker
 from .guards import LifetimeGuard, TodayGuard
-from .issues import clear_unreachable, raise_unfilled, raise_unreachable
+from .issues import clear_unreachable, raise_unreachable
 from .optional_reads import OptionalReads
 from .protocol import ProtocolError
 
@@ -171,9 +171,11 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         expired, gaps = self.gaps.expired(now), self.gaps.settled(now)
         if "recorder" not in self.hass.config.components:
             return
+        from .backfill import report_unfilled  # needs the recorder's own packages
+
         for gap in expired:
             _LOGGER.warning("Not filling the outage of %s %s: the inverter's curve no longer covers it", self.name, gap.span)
-            raise_unfilled(self.hass, self.config_entry, gap)
+            report_unfilled(self.hass, self.config_entry, self.client.serial, gap)
         if not gaps:
             return
         self._filling = self.config_entry.async_create_background_task(self.hass, self._fill(gaps), name=f"{self.name} fill")

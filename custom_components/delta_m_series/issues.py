@@ -42,6 +42,7 @@ def raise_unfilled(hass: HomeAssistant, entry: ConfigEntry, gap: Gap) -> None:
         f"unfilled_outage_{entry.entry_id}_{int(gap.start.timestamp())}",
         config_entry_id=entry.entry_id,
         is_fixable=False,
+        is_persistent=True,  # the outage is forgotten by now, so nothing would raise it again after a restart
         severity=ir.IssueSeverity.WARNING,
         translation_key="unfilled_outage",
         translation_placeholders={"name": entry.title, "span": gap.span},
