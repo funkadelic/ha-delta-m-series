@@ -149,9 +149,9 @@ class DeltaClient:
                 if not serial:
                     raise ProtocolError("inverter sent no serial number")
                 if self.serial and serial != self.serial:
-                    raise ProtocolError(f"expected serial {self.serial}, read {serial}")
+                    raise ProtocolError(f"expected the serial ending {self.serial[-4:]}, read another ending {serial[-4:]}")
                 if not serial.endswith(self._suffix):
-                    raise ProtocolError(f"serial {serial} does not match advertised suffix {self._suffix}")
+                    raise ProtocolError(f"serial ending {serial[-4:]} does not match advertised suffix {self._suffix}")
             except BaseException:
                 # Never leave a link whose serial was not verified for a later read to reuse.
                 self._reading = None  # as in _read: a stop waits for the close

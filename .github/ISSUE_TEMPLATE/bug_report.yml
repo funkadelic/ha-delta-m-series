@@ -64,5 +64,5 @@ body:
       description: |
         Turn on debug logging under **Settings > Devices & services > Delta M-Series**, reproduce the problem, then paste the relevant lines from the Home Assistant log.
 
-        Remove the inverter serial number before you post it.
+        Remove the inverter's serial number and Bluetooth address before you post it.
       render: text

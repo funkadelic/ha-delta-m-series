@@ -180,7 +180,7 @@ async def test_serial_compared_exactly(hass: HomeAssistant, fake_inverter: FakeI
     inject_advert(hass)
 
     fake_inverter.replies["serial_number"] = ack_frame("serial_number", b"OAG1234567891")
-    with pytest.raises(ProtocolError, match="expected serial"):
+    with pytest.raises(ProtocolError, match="expected the serial ending 7890, read another ending 7891"):
         await link.async_read(POLL_KEYS)
     assert not fake_inverter.clients[-1].is_connected
     assert fake_inverter.connections[-1] == [SERIAL_REQUEST]
