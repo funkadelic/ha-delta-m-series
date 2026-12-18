@@ -97,7 +97,8 @@ async def test_hours_are_filled_even_if_the_recorder_changes(
     with patch.object(Recorder, "async_import_statistics", hourly_only):
         await run(hass, sunny, freezer, START + timedelta(hours=4, minutes=20))
     assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == pytest.approx(2400, abs=5)
-    assert "Filled only the hours of sensor.m4_tl_us_7890_ac_power" in caplog.text
+    warnings = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+    assert any("Filled only the hours of sensor.m4_tl_us_7890_ac_power" in line for line in warnings)
     assert set(await hours(hass, "ac_power")) == {"19:00", "20:00", "21:00", "22:00"}
 
 
