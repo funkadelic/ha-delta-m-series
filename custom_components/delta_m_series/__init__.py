@@ -22,7 +22,7 @@ _REPORT_URL: Final = "https://github.com/funkadelic/ha-delta-m-series/issues/new
 
 @callback
 def _ask_for_report(hass: HomeAssistant, entry: DeltaConfigEntry) -> None:
-    """Raise a repair issue linking a pre-filled report for a model no owner has confirmed; the link holds no identity."""
+    """Raise a repair issue with a pre-filled report link for an untested model."""
     model = entry.data[CONF_MODEL]
     if model not in UNTESTED_MODELS:
         return

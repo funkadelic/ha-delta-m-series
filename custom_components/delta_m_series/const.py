@@ -48,7 +48,7 @@ MODEL_KEYS: Final = {  # per model, in read order
     **dict.fromkeys(UNTESTED_MODELS, _THREE_STRINGS),
 }
 
-# Lifetime energy bounds, keyed on the advertised model.
+# Lifetime energy bounds, keyed on the advertised model; untested models assume the number in the name is kW.
 RATED_WATTS: Final = {
     "M4-TL-US": 4000,
     "M8-TL-US": 8000,

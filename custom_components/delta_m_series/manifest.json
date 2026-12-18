@@ -23,7 +23,11 @@
     },
     {
       "connectable": true,
-      "local_name": "M10*"
+      "local_name": "M10-TL-US*"
+    },
+    {
+      "connectable": true,
+      "local_name": "M10-4-TL-US*"
     }
   ],
   "categories": [
