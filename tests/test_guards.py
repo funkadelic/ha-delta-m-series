@@ -106,6 +106,14 @@ def test_restart_recovers_at_the_night_poll_rate() -> None:
     assert results == [1000] * (RESTART_CONFIRM_READS - 1) + [5000000 + 2000 * (RESTART_CONFIRM_READS - 1)]
 
 
+def test_readings_at_the_rise_limit_still_agree() -> None:
+    """A reading exactly 100 Wh above the last is still possible, so it must count towards the confirmation."""
+    guard = LifetimeGuard(4000)
+    guard.seed(1000)
+    results = [guard.check(5000000 + 100 * n, NOON) for n in range(RESTART_CONFIRM_READS)]
+    assert results == [1000] * (RESTART_CONFIRM_READS - 1) + [5000000 + 100 * (RESTART_CONFIRM_READS - 1)]
+
+
 def test_stuck_reading_is_not_believed_until_it_moves() -> None:
     """A wrong value repeated by the inverter would otherwise freeze the counter above every real reading."""
     guard = LifetimeGuard(4000)
@@ -145,6 +153,7 @@ def test_new_entry_takes_any_positive_first_reading() -> None:
     guard = LifetimeGuard(4000)
     assert guard.check(0, NOON) is None
     assert guard.check(26299280, NOON) == 26299280
+    assert LifetimeGuard(4000).check(1, NOON) == 1
 
 
 def test_rejection_logs_once_per_episode(caplog: pytest.LogCaptureFixture) -> None:
@@ -166,6 +175,12 @@ def test_today_drop_needs_a_second_reading(caplog: pytest.LogCaptureFixture) -> 
     readings = [None, 50, 40, 50, 40, None, 30, 0, 0, 5]
     assert [guard.check(reading) for reading in readings] == [None, 50, 50, 50, 50, 50, 30, 30, 0, 5]
     assert len([r for r in caplog.records if r.levelno == logging.INFO]) == 3
+
+
+def test_today_drop_after_a_repeated_reading_is_held() -> None:
+    """An unchanged reading must not count as the first sight of a drop."""
+    guard = TodayGuard()
+    assert [guard.check(reading) for reading in [50, 50, 40, 50]] == [50, 50, 50, 50]
 
 
 def test_today_seed_starts_the_guard() -> None:
