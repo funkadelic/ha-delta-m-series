@@ -141,7 +141,7 @@ class DeltaClient:
         _LOGGER.debug("Connecting to %s", self._name)
         async with asyncio.timeout(CONNECT_BUDGET_SECONDS):
             started = time.monotonic()
-            client, connected = await async_open_link(device, self._address, self._on_disconnect)
+            client, connected = await async_open_link(device, self._address, self._name, self._on_disconnect)
             try:
                 # The inverter drops a link whose first request is not the serial read.
                 await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))

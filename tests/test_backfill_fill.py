@@ -146,7 +146,8 @@ def test_rows_after_the_return_do_not_move_the_start() -> None:
     assert measured_start(gap, rows) == Gap(START + STEP * 2, gap.end, 150, 900)
 
 
-def test_no_statistics_yet_is_not_reported_as_an_edit() -> None:
+@pytest.mark.parametrize("rows", [[], [{"start": START.timestamp(), "state": None, "sum": None}]])
+def test_missing_statistics_are_not_reported_as_an_edit(rows: list[Any]) -> None:
     """The warning is all a user has to go on, and a fresh install has no edits."""
-    with pytest.raises(DoesNotFit, match="no hourly statistics yet"):
-        lifetime_rows(Gap(START, START + timedelta(hours=2), 0, 500), [], {})
+    with pytest.raises(DoesNotFit, match="no hourly statistics near the outage"):
+        lifetime_rows(Gap(START, START + timedelta(hours=2), 0, 500), rows, {})

@@ -57,7 +57,7 @@
     },
     "unfilled_outage": {
       "title": "Outage not filled in: {name}",
-      "description": "Home Assistant could not fill in the production of {name} for the outage {span}. The log gives the reason, which is one of these:\n\n- The outage began more than 16 hours before it could be filled in. The inverter's stored power curve doesn't reach back further.\n- The stored curve or the statistics didn't match the energy counter.\n- **Lifetime energy** had no hourly statistics yet to add to.\n- Writing the statistics failed several times.\n\n**Lifetime energy** is right, but the statistics and the Energy dashboard show the missed production in the hour the connection came back.\n\nThere is nothing to fix on the inverter. Ignore this issue once you have read it."
+      "description": "Home Assistant could not fill in the production of {name} for the outage {span}. The log gives the reason, which is one of these:\n\n- The outage began more than 16 hours before it could be filled in. The inverter's stored power curve doesn't reach back further.\n- The stored curve or the statistics didn't match the energy counter.\n- **Lifetime energy** had no hourly statistics near the outage to add to.\n- Writing the statistics failed several times.\n\n**Lifetime energy** is right, but the statistics and the Energy dashboard show the missed production in the hour the connection came back.\n\nThere is nothing to fix on the inverter. Ignore this issue once you have read it."
     },
     "untested_model": {
       "title": "Untested inverter: {name}",

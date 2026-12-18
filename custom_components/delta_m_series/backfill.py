@@ -51,7 +51,7 @@ def lifetime_rows(gap: Gap, rows: Sequence[StatisticsRow], energy: dict[datetime
     pairs = ((row["state"], row["sum"]) for row in rows)
     offsets = {round(total - state) for state, total in pairs if state is not None and total is not None}
     if not offsets:
-        raise DoesNotFit("lifetime energy has no hourly statistics yet to add to")
+        raise DoesNotFit("lifetime energy has no hourly statistics near the outage to add to")
     if max(offsets) - min(offsets) > 1:
         raise DoesNotFit("the statistics of lifetime energy were edited, or hold a reset")
     offset = min(offsets)
