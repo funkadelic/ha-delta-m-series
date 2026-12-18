@@ -18,7 +18,7 @@ The integration only reads. It never sends a write command to the inverter. It n
 - Track each inverter's solar production in the Energy dashboard, hour by hour.
 - Compare the PV strings to spot one that is shaded or has stopped producing.
 - Get a notification when an inverter logs an event, such as a fault.
-- Run the dishwasher or charge a car while the sun covers it.
+- Run the dishwasher or charge a car while the solar production can cover it.
 
 [Automation examples](#automation-examples) has two automations to start from.
 
