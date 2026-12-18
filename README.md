@@ -90,7 +90,7 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 
 The M4-TL-US and M8-TL-US are tested.
 
-The M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US are untested. The integration sets them up like the tested models, with PV sensors for two strings on the M5-TL-US and M10-TL-US and three on the M6-TL-US. The M10-4-TL-US has four, but only the first three get their own sensors; PV power still includes the fourth. Home Assistant also shows an issue under **Settings > Repairs** with a link to a GitHub report that has the model and the integration version filled in. Please send it with the [diagnostics file](#diagnostics) attached.
+The M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US are untested. The integration sets them up like the tested models, with PV sensors for two strings on the M5-TL-US and M10-TL-US and three on the M6-TL-US. The M10-4-TL-US has four, but only the first three get their own sensors; PV power still includes the fourth. Adding the fourth needs a Bluetooth log of M Professional reading an M10-4-TL-US. If you own one and use Android, turn on **Bluetooth HCI snoop log** in Developer options, open the screen in M Professional that shows live PV readings, then open an [issue](https://github.com/funkadelic/ha-delta-m-series/issues) saying you have a log. The log holds the inverter's serial number, so don't attach it to the public issue. Home Assistant also shows an issue under **Settings > Repairs** with a link to a GitHub report that has the model and the integration version filled in. Please send it with the [diagnostics file](#diagnostics) attached.
 
 See Delta's [M-series page](https://www.delta-americas.com/en-US/products/Solar-Inverters/3998) for the full range.
 
