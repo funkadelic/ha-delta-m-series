@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.5.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.4.0...v0.5.0) (2026-12-17)
+
+
+### What's new
+
+- A new Pause polling switch on each inverter's device page disconnects Home Assistant so you can use Delta's M Professional or M Tool app, then reconnects when you turn it off.
+- When Home Assistant misses part of the day (a pause, a restart, a Bluetooth dropout), it fills the missing hours of energy and AC power in the statistics from the inverter's own stored power curve, so the Energy dashboard and history graphs show the energy in the hours it was produced.
+- Lifetime energy and Today's energy now show kWh on newly added inverters. Inverters added earlier keep Wh until you change the unit in the sensor's settings.
+
+### Added
+
+* add a switch that frees the inverter for M Professional ([#18](https://github.com/funkadelic/ha-delta-m-series/issues/18)) ([52a306d](https://github.com/funkadelic/ha-delta-m-series/commit/52a306d54c8224cd84645dae5b717cd284abee6a))
+* fill outages in the statistics from the inverter's power curve ([#19](https://github.com/funkadelic/ha-delta-m-series/issues/19)) ([8b631ad](https://github.com/funkadelic/ha-delta-m-series/commit/8b631adf29f865f12baaedb7caefeaf5b577d9bb))
+* show lifetime and today's energy in kWh by default ([#23](https://github.com/funkadelic/ha-delta-m-series/issues/23)) ([62f5fa6](https://github.com/funkadelic/ha-delta-m-series/commit/62f5fa614c2c7a76e882f78048c5aa2c46eb64af))
+
+
+### Other Changes
+
+* add a security policy ([#20](https://github.com/funkadelic/ha-delta-m-series/issues/20)) ([47242fe](https://github.com/funkadelic/ha-delta-m-series/commit/47242feb93f56d55db2b35857687f835158a87fd))
+* add install, setup and troubleshooting to the README ([#22](https://github.com/funkadelic/ha-delta-m-series/issues/22)) ([5797a4f](https://github.com/funkadelic/ha-delta-m-series/commit/5797a4f79cbdcef2b980906e1eb0bb926ef6b234))
+
 ## [0.4.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
