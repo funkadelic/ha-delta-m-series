@@ -125,6 +125,7 @@ async def test_a_refresh_queued_before_the_pause_is_refused_quietly(
     assert [r.getMessage() for r in caplog.records if r.name.startswith("custom_components")] == [
         "M4-TL-US 7890 is unavailable: paused"
     ]
+    assert entry.runtime_data.last_exception.translation_key == "paused"
     assert running.cancelled()
     assert len(fake_inverter.clients) == 1
     assert state_of(hass, "ac_power").state == "unavailable"
