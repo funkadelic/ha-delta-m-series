@@ -8,8 +8,6 @@ from custom_components.delta_m_series.const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
     CONNECT_ATTEMPTS,
     CONNECT_BUDGET_SECONDS,
-    CONNECT_TIMEOUT_SECONDS,
-    FIRMWARE_READ_ONCE,
     LIFETIME_RATE_MARGIN,
     LIFETIME_SLACK_WH,
     NAK_BACKOFF_COUNT,
@@ -25,17 +23,11 @@ from custom_components.delta_m_series.const import (
 from custom_components.delta_m_series.protocol import READS
 
 
-def test_connect_timeout_meets_ha_floor() -> None:
-    """A timeout under 10 s breaks HA's Bluetooth guidance and fails slow proxy connects."""
-    assert CONNECT_TIMEOUT_SECONDS >= 10
-
-
 def test_durations_are_positive_ints() -> None:
     """A float, bool or zero here turns every timer built on it into a silent bug."""
     for value in (
         ADVERT_GAP_MAX_SECONDS,
         ADVERT_WAIT_SECONDS,
-        CONNECT_TIMEOUT_SECONDS,
         POLL_INTERVAL_SECONDS,
         REQUEST_TIMEOUT_SECONDS,
         READ_BUDGET_SECONDS,
@@ -48,11 +40,6 @@ def test_durations_are_positive_ints() -> None:
     ):
         assert type(value) is int
         assert value > 0
-
-
-def test_firmware_read_once_is_a_bool() -> None:
-    """The firmware-read flag must be a real bool, not a truthy stand-in."""
-    assert isinstance(FIRMWARE_READ_ONCE, bool)
 
 
 def test_held_link_is_released_before_the_inverter_drops_it() -> None:
@@ -70,7 +57,7 @@ def test_night_constants_keep_their_relations() -> None:
 def test_connect_budget_covers_every_library_attempt() -> None:
     """A budget under the library's own attempts would cut off the retry it exists for."""
     assert CONNECT_BUDGET_SECONDS > CONNECT_ATTEMPTS * BLEAK_TIMEOUT
-    assert BLEAK_TIMEOUT >= CONNECT_TIMEOUT_SECONDS
+    assert BLEAK_TIMEOUT >= 10  # HA's floor for a Bluetooth connect
 
 
 def test_read_budget_fits_between_one_request_and_the_next_poll() -> None:

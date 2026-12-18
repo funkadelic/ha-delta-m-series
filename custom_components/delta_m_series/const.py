@@ -3,8 +3,6 @@
 from typing import Final
 
 ADVERT_GAP_MAX_SECONDS: Final = 2  # longest gap between adverts while nothing was connected, rounded up
-CONNECT_TIMEOUT_SECONDS: Final = 10  # HA's floor; the first proxy connect took 1.4 s
-FIRMWARE_READ_ONCE: Final = False  # power and safety firmware read a placeholder 1.1.0 while waking up
 
 DOMAIN: Final = "delta_m_series"
 CONF_KEY: Final = "key"  # discovery key: model prefix and the advertised 4-digit suffix
