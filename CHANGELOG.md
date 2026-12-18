@@ -3,6 +3,12 @@
 ## [0.6.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 
+### What's new
+
+- You can now add the M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US to Home Assistant. These models have not been tested yet, so some readings may be missing or wrong. After you add one, Home Assistant shows an issue under **Settings > Repairs** with a link to send a report.
+- On the M10-4-TL-US, only the first three of its four PV strings have their own voltage and current sensors. PV power still includes all four.
+- The device page now shows the power and safety firmware versions when either one is 1.1.0. Before, it left both out.
+
 ### Added
 
 * set up the other US M-series models as untested ([#26](https://github.com/funkadelic/ha-delta-m-series/issues/26)) ([05b5cde](https://github.com/funkadelic/ha-delta-m-series/commit/05b5cdec054661f633b28cd02732032b4d2edbfa))
