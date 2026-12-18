@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
-from .client import DeltaClient
+from .client import DeltaClient, LinkDown
 from .const import (
     CURVE_RETRY_SECONDS,
     DOMAIN,
@@ -73,7 +73,9 @@ class OptionalReads:
         if not missing or not self._is_due(FIRMWARE_KEYS, dt_util.utcnow()):
             return
         try:
-            answers = await self.client.async_read(missing)
+            answers = await self.client.async_read(missing, connect=False)
+        except LinkDown:
+            return
         except Exception as err:
             _LOGGER.debug("Firmware read from %s failed: %s", self.name, err)
             self._due[FIRMWARE_KEYS[0]] = dt_util.utcnow() + timedelta(seconds=FIRMWARE_RETRY_SECONDS)
@@ -130,14 +132,16 @@ class OptionalReads:
         now = dt_util.utcnow()
         if self.client.link_down or not self._is_due(keys, now):
             return None
-        self._due[keys[0]] = now + timedelta(seconds=seconds)
         try:
-            answers = await (read() if read else self.client.async_read(keys))
+            answers = await (read() if read else self.client.async_read(keys, connect=False))
+        except LinkDown:
+            return None  # not this group's failure: it stays due for the next poll
         except Exception as err:
             _LOGGER.debug("Read of %s from %s failed: %s", keys[0], self.name, err)
             repeated = keys[0] in self._failing
             self._failing.add(keys[0])
             self._due[keys[0]] = now + timedelta(seconds=EXTRA_RETRY_SECONDS if repeated else retry)
             return {} if repeated else None
+        self._due[keys[0]] = now + timedelta(seconds=seconds)
         self._failing.discard(keys[0])
         return answers

@@ -40,6 +40,10 @@ _LOGGER = logging.getLogger(__name__)
 BY_KEY = {read.key: read for read in READS}
 
 
+class LinkDown(BleakError):
+    """The link went down, or a pause began, while an optional read waited for its turn."""
+
+
 class DeltaClient:
     """One inverter's BLE link; connects on demand and replaces a dead link."""
 
@@ -70,16 +74,19 @@ class DeltaClient:
         """Nothing is connected and no read is trying to connect."""
         return self._client is None and not self._lock.locked()
 
-    async def async_read(self, keys: Sequence[str]) -> dict[str, Any]:
+    async def async_read(self, keys: Sequence[str], *, connect: bool = True) -> dict[str, Any]:
         """Read allowlisted keys in order; any failure drops the link before it propagates."""
-        return await self._read([BY_KEY[key] for key in keys])
+        return await self._read([BY_KEY[key] for key in keys], connect)
 
     async def async_read_curve(self) -> dict[str, Any]:
-        """Select the stored power curve's window and read it, in the app's order."""
-        return await self._read(CURVE_READS)
+        """Select the stored power curve's window and read it on a live link, in the app's order."""
+        return await self._read(CURVE_READS, connect=False)
 
-    async def _read(self, reads: Sequence[Read]) -> dict[str, Any]:
+    async def _read(self, reads: Sequence[Read], connect: bool) -> dict[str, Any]:
         async with self._lock:
+            # Checked under the lock: a poll ahead in the queue may have dropped the link.
+            if not connect and (self._paused or self._client is None or not self._client.is_connected):
+                raise LinkDown("link down")
             if self._stopped:
                 raise BleakError("client stopped")
             if self._paused:

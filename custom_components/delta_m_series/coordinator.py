@@ -171,8 +171,11 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             )
 
     async def _read_optional(self, awake: bool) -> None:
+        events, zigbee = self.optional.events, self.optional.zigbee
         await self.optional.async_poll(awake=awake)
-        self.async_update_listeners()
+        # Each read stores a new object. With nothing read, the poll's own update is enough.
+        if self.optional.events is not events or self.optional.zigbee is not zigbee:
+            self.async_update_listeners()
 
     def _start_fill(self) -> None:
         """Fill settled outages outside the poll: the curve read and a busy recorder can take minutes."""
