@@ -28,6 +28,7 @@ from .const import (
     EXTRA_RETRY_SECONDS,
     FIRMWARE_KEYS,
     FIRMWARE_PLACEHOLDER,
+    FIRMWARE_PLACEHOLDER_POLLS,
     FIRMWARE_RETRY_SECONDS,
     LIVE_KEYS,
     MODEL_KEYS,
@@ -76,6 +77,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._filling: asyncio.Task[None] | None = None  # the outage fill running beside the polls
         self._firmware: dict[str, str] = {}  # versions answered on the current link
         self._firmware_link = 0
+        self._placeholders: dict[str, int] = {}  # consecutive awake polls each version answered the placeholder
         self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
         self.events: list[dict[str, Any]] | None = None  # the event log, newest first; None until it is read
         self.zigbee: dict[str, Any] = {}  # the last ZigBee read
@@ -173,11 +175,12 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def _read_firmware(self) -> None:
         """Ask for the versions not answered on this link yet; a failure never fails the poll."""
+        counts, self._placeholders = self._placeholders, {}  # only an unbroken run of placeholders is kept
         if self.client.link_down:
             return  # reconnecting here would hold back the readings just taken
         if self.client.link_count != self._firmware_link:
             self._firmware_link = self.client.link_count
-            self._firmware = {}
+            self._firmware, counts = {}, {}
         missing = [key for key in FIRMWARE_KEYS if key not in self._firmware]
         if not missing or (self._firmware_retry_at is not None and dt_util.utcnow() < self._firmware_retry_at):
             return
@@ -189,7 +192,11 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             return
         self._firmware_retry_at = None
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
-        self._firmware.update((key, value) for key, value in answers.items() if value and value != FIRMWARE_PLACEHOLDER)
+        if self._nak_streak == 0:
+            self._placeholders = {key: counts.get(key, 0) + 1 for key, value in answers.items() if value == FIRMWARE_PLACEHOLDER}
+        for key, value in answers.items():
+            if value and (value != FIRMWARE_PLACEHOLDER or self._placeholders.get(key, 0) >= FIRMWARE_PLACEHOLDER_POLLS):
+                self._firmware[key] = value
         self.publish_firmware()
 
     async def _read_events(self) -> None:
