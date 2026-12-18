@@ -7,7 +7,7 @@
 
 <picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/custom_components/delta_m_series/brand/icon.png" alt="A Delta M-series solar inverter" width="200"></picture>
 
-A Home Assistant integration for Delta M-series solar inverters (M4-TL-US and M8-TL-US). It reads live production data from the inverter over Bluetooth, through a Bluetooth adapter on Home Assistant or an ESPHome Bluetooth proxy. You can add each inverter to the Energy dashboard as a solar production source.
+A Home Assistant integration for Delta M-series solar inverters (tested on the M4-TL-US and M8-TL-US, with [other models](#supported-inverters) set up as untested). It reads live production data from the inverter over Bluetooth, through a Bluetooth adapter on Home Assistant or an ESPHome Bluetooth proxy. You can add each inverter to the Energy dashboard as a solar production source.
 
 The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring.
 
@@ -19,7 +19,7 @@ Each inverter appears as its own device in Home Assistant, with these sensors:
 
 - Lifetime energy and Today's energy
 - AC power, AC voltage, AC current and AC frequency
-- PV power, plus PV voltage and PV current for each PV string, a group of solar panels wired to one input (two on the M4-TL-US, three on the M8-TL-US)
+- PV power, plus PV voltage and PV current for each PV string, a group of solar panels wired to one input (two on the M4-TL-US, three on the M8-TL-US and the untested models)
 - Status code and Error code, shown as the raw numbers the inverter sends.
 - ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's
 
@@ -82,9 +82,17 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 
 ## What you need
 
-- A Delta M4-TL-US or M8-TL-US inverter. Both are tested. Other M-series models are not recognized yet.
+- A Delta M-series US inverter from [Supported inverters](#supported-inverters).
 - Home Assistant 2026.12 or newer.
 - A Bluetooth adapter on Home Assistant in range of the inverter, or an ESPHome Bluetooth proxy near it. [Set up](#set-up) has the details.
+
+## Supported inverters
+
+The M4-TL-US and M8-TL-US are tested.
+
+The M5-TL-US, M6-TL-US, M10-TL-US and M10-4-TL-US are untested. They set up like the tested models and read the same values as the M8-TL-US, including a third PV string. On a model with two strings the PV3 sensors may be unavailable or wrong. An untested model also raises an issue under **Settings > Repairs** with a link to a GitHub report that has the model and the integration version filled in. Please send it with the [diagnostics file](#diagnostics) attached.
+
+See Delta's [M-series page](https://www.delta-americas.com/en-US/products/Solar-Inverters/3998) for the full range.
 
 ## Install
 

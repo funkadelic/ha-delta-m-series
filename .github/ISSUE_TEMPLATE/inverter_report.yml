@@ -46,6 +46,12 @@ body:
         - Both
 
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: "On the inverter's device page in Home Assistant, select **Download diagnostics**, then drag the file into this box. It leaves out the serial number and the Bluetooth and ZigBee addresses."
+
+  - type: textarea
     id: missing
     attributes:
       label: Readings that returned nothing or an error
