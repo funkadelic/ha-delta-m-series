@@ -75,7 +75,7 @@ class DeltaClient:
         return self._client is None and not self._lock.locked()
 
     async def async_read(self, keys: Sequence[str], *, connect: bool = True) -> dict[str, Any]:
-        """Read allowlisted keys in order; any failure drops the link before it propagates."""
+        """Read allowlisted keys in order; a failed read drops the link. With connect=False, LinkDown means nothing was read."""
         return await self._read([BY_KEY[key] for key in keys], connect)
 
     async def async_read_curve(self) -> dict[str, Any]:

@@ -130,7 +130,8 @@ async def setup_entry(
     if advert:
         inject_advert(hass, address, f"{model}  SN: 7890")
     await hass.config_entries.async_setup(entry.entry_id)
-    # A new entry has polled by now; let its optional reads end too, before a test moves the clock.
+    # Let a new entry's optional reads end before a test moves the clock.
+    # With a unique_id the first poll can still be running: those tests wait for it themselves.
     await hass.async_block_till_done(wait_background_tasks=unique_id is None)
     return entry
 
