@@ -2,9 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
-from datetime import datetime, timedelta
-from typing import Any
+from datetime import timedelta
 
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
@@ -12,7 +10,7 @@ from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr, sun
+from homeassistant.helpers import sun
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
 from homeassistant.util import dt as dt_util
@@ -21,15 +19,7 @@ from .client import DeltaClient
 from .const import (
     CONF_MODEL,
     CONF_PAUSED,
-    CURVE_RETRY_SECONDS,
     DOMAIN,
-    EVENT_LOG_KEYS,
-    EVENT_LOG_SECONDS,
-    EXTRA_RETRY_SECONDS,
-    FIRMWARE_KEYS,
-    FIRMWARE_PLACEHOLDER,
-    FIRMWARE_PLACEHOLDER_POLLS,
-    FIRMWARE_RETRY_SECONDS,
     LIVE_KEYS,
     MODEL_KEYS,
     NAK_BACKOFF_COUNT,
@@ -37,21 +27,16 @@ from .const import (
     POLL_INTERVAL_SECONDS,
     RATED_WATTS,
     SLOW_POLL_SECONDS,
-    ZIGBEE_KEYS,
-    ZIGBEE_SECONDS,
 )
 from .data import InverterData, device_info
-from .event_log import decode_log
-from .firmware import firmware_line, replaces
 from .gaps import Gap, GapTracker
 from .guards import LifetimeGuard, TodayGuard
-from .power_curve import CURVE_KEYS, CURVE_PARTS, decode_curve
+from .optional_reads import OptionalReads
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
 
 type DeltaConfigEntry = ConfigEntry[DeltaCoordinator]
-type Reader = Callable[[], Awaitable[dict[str, Any]]]
 
 
 class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
@@ -75,14 +60,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self._today = TodayGuard()
         self.gaps = GapTracker()
         self._filling: asyncio.Task[None] | None = None  # the outage fill running beside the polls
-        self._firmware: dict[str, str] = {}  # versions answered on the current link
-        self._firmware_link = 0
-        self._placeholders: dict[str, int] = {}  # consecutive awake polls each version answered the placeholder
-        self._firmware_retry_at: datetime | None = None  # after a failed read, no new ask before this
-        self.events: list[dict[str, Any]] | None = None  # the event log, newest first; None until it is read
-        self.zigbee: dict[str, Any] = {}  # the last ZigBee read
-        self._due: dict[str, datetime] = {}  # next read of each extra group, by its first key
-        self._failing: set[str] = set()  # extra groups whose last read failed
+        self.optional = OptionalReads(hass, entry, client)
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -112,7 +90,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self.last_update_success = False
         else:
             self.client.resume()
-            self._due, self._failing, self._firmware_retry_at, self.zigbee = {}, set(), None, {}  # nothing from before counts
+            self.optional.reset()
             self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
             # Not eager: the service call must not wait for a connect.
             self.config_entry.async_create_background_task(
@@ -167,51 +145,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self.gaps.doubt()
         values["today_energy"] = self._today.check(values["today_energy"])
         data = InverterData(**values)
-        await self._read_firmware()
-        await self._read_events()
-        await self._read_zigbee()
+        await self.optional.async_poll(awake=self._nak_streak == 0)
         self._start_fill()
         return data
-
-    async def _read_firmware(self) -> None:
-        """Ask for the versions not answered on this link yet; a failure never fails the poll."""
-        counts, self._placeholders = self._placeholders, {}  # only an unbroken run of placeholders is kept
-        if self.client.link_down:
-            return  # reconnecting here would hold back the readings just taken
-        if self.client.link_count != self._firmware_link:
-            self._firmware_link = self.client.link_count
-            self._firmware, counts = {}, {}
-        missing = [key for key in FIRMWARE_KEYS if key not in self._firmware]
-        if not missing or (self._firmware_retry_at is not None and dt_util.utcnow() < self._firmware_retry_at):
-            return
-        try:
-            answers = await self.client.async_read(missing)
-        except Exception as err:
-            _LOGGER.debug("Firmware read from %s failed: %s", self.name, err)
-            self._firmware_retry_at = dt_util.utcnow() + timedelta(seconds=FIRMWARE_RETRY_SECONDS)
-            return
-        self._firmware_retry_at = None
-        _LOGGER.debug("Firmware of %s: %s", self.name, answers)
-        if self._nak_streak == 0:
-            self._placeholders = {key: counts.get(key, 0) + 1 for key, value in answers.items() if value == FIRMWARE_PLACEHOLDER}
-        for key, value in answers.items():
-            if value and (value != FIRMWARE_PLACEHOLDER or self._placeholders.get(key, 0) >= FIRMWARE_PLACEHOLDER_POLLS):
-                self._firmware[key] = value
-        self.publish_firmware()
-
-    async def _read_events(self) -> None:
-        """Refresh the event log once an hour."""
-        answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS)
-        if answers and all(answers.values()):  # with half the log missing, the last list is the better one
-            entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key])]
-            # One repeated byte is taken as an empty slot; any other unreadable entry is still an event.
-            self.events = [entry for entry in entries if len(set(entry["raw"].split())) > 1]
-
-    async def _read_zigbee(self) -> None:
-        """Refresh the ZigBee link state; a second failure in a row clears it, since it may be wrong by then."""
-        answers = await self._read_extra(ZIGBEE_KEYS, ZIGBEE_SECONDS)
-        if answers is not None:
-            self.zigbee = answers
 
     def _start_fill(self) -> None:
         """Fill settled outages outside the poll: the curve read and a busy recorder can take minutes."""
@@ -223,37 +159,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
     async def _fill(self, gaps: list[Gap]) -> None:
         from .backfill import async_fill_gaps  # needs the recorder's own packages
 
-        answers = await self._read_extra(CURVE_KEYS, CURVE_RETRY_SECONDS, self.client.async_read_curve)
-        if not answers or None in answers.values():
-            return  # asked again later, until the gap has left the curve
-        try:
-            samples = decode_curve(answers[key] for key in CURVE_PARTS)
-        except ProtocolError as err:
-            _LOGGER.debug("Power curve of %s: %s", self.name, err)
+        samples = await self.optional.async_read_curve()
+        if samples is None:
             return
         self.gaps.filled(gaps, await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow()))
-
-    async def _read_extra(self, keys: Sequence[str], seconds: int, read: Reader | None = None) -> dict[str, Any] | None:
-        """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""
-        now = dt_util.utcnow()
-        if self.client.link_down or now < self._due.get(keys[0], now):
-            return None
-        self._due[keys[0]] = now + timedelta(seconds=seconds)
-        try:
-            answers = await (read() if read else self.client.async_read(keys))
-        except Exception as err:
-            _LOGGER.debug("Read of %s from %s failed: %s", keys[0], self.name, err)
-            repeated = keys[0] in self._failing
-            self._failing.add(keys[0])
-            self._due[keys[0]] = now + timedelta(seconds=EXTRA_RETRY_SECONDS if repeated else ZIGBEE_SECONDS)
-            return {} if repeated else None
-        self._failing.discard(keys[0])
-        return answers
-
-    def publish_firmware(self) -> None:
-        """Put the firmware line on the device page, once the device exists."""
-        line = firmware_line(*(self._firmware.get(key) for key in FIRMWARE_KEYS))
-        registry = dr.async_get(self.hass)
-        device = registry.async_get_device_by_identifier((DOMAIN, self.client.serial), self.config_entry.entry_id)
-        if device is not None and replaces(line, device.sw_version):
-            registry.async_update_device(device.id, sw_version=line)
