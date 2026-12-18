@@ -8,7 +8,6 @@ from typing import Final
 from .protocol import CURVE_READS, ProtocolError
 
 CURVE_KEYS: Final = tuple(read.key for read in CURVE_READS)
-CURVE_PARTS: Final = CURVE_KEYS[3:]  # the first three select the window
 SAMPLE_INTERVAL: Final = timedelta(minutes=5)
 CURVE_SAMPLES: Final = 193  # what the allowlisted window selects
 CURVE_SPAN: Final = SAMPLE_INTERVAL * CURVE_SAMPLES

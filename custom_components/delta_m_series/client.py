@@ -27,7 +27,9 @@ from .protocol import (
     CURVE_READS,
     NOTIFY_UUID,
     READS,
+    SERIAL_NUMBER,
     WRITE_UUID,
+    Answers,
     FrameAssembler,
     ProtocolError,
     Read,
@@ -74,15 +76,15 @@ class DeltaClient:
         """Nothing is connected and no read is trying to connect."""
         return self._client is None and not self._lock.locked()
 
-    async def async_read(self, keys: Sequence[str], *, connect: bool = True) -> dict[str, Any]:
+    async def async_read(self, keys: Sequence[str], *, connect: bool = True) -> Answers:
         """Read allowlisted keys in order; a failed read drops the link. With connect=False, LinkDown means nothing was read."""
         return await self._read([BY_KEY[key] for key in keys], connect)
 
-    async def async_read_curve(self) -> dict[str, Any]:
+    async def async_read_curve(self) -> Answers:
         """Select the stored power curve's window and read it on a live link, in the app's order."""
         return await self._read(CURVE_READS, connect=False)
 
-    async def _read(self, reads: Sequence[Read], connect: bool) -> dict[str, Any]:
+    async def _read(self, reads: Sequence[Read[object]], connect: bool) -> Answers:
         async with self._lock:
             # Checked under the lock: a poll ahead in the queue may have dropped the link.
             if not connect and (self._paused or self._client is None or not self._client.is_connected):
@@ -96,7 +98,7 @@ class DeltaClient:
             try:
                 client = await self._connected()
                 deadline = time.monotonic() + READ_BUDGET_SECONDS
-                return {read.key: await self._request(client, read, deadline) for read in reads}
+                return Answers({read.key: await self._request(client, read, deadline) for read in reads})
             except Exception, asyncio.CancelledError:
                 self._reading = None  # the link is closing: a stop waits, since cancelling would leave it open
                 await self._drop()
@@ -152,7 +154,7 @@ class DeltaClient:
             try:
                 # The inverter drops a link whose first request is not the serial read.
                 await client.start_notify(NOTIFY_UUID, partial(self._on_notify, client))
-                serial = await self._request(client, BY_KEY["serial_number"])
+                serial = await self._request(client, SERIAL_NUMBER)
                 if not serial:
                     raise ProtocolError("inverter sent no serial number")
                 if self.serial and serial != self.serial:
@@ -175,7 +177,7 @@ class DeltaClient:
         self.serial = serial
         return client
 
-    async def _request(self, client: BleakClientWithServiceCache, read: Read, deadline: float = float("inf")) -> Any:
+    async def _request[T](self, client: BleakClientWithServiceCache, read: Read[T], deadline: float = float("inf")) -> T | None:
         self._assembler.reset()
         self._requested = client
         self._pending = asyncio.get_running_loop().create_future()

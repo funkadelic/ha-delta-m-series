@@ -13,6 +13,7 @@ from bleak.exc import BleakError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 
+from custom_components.delta_m_series import protocol
 from custom_components.delta_m_series.client import DeltaClient
 from custom_components.delta_m_series.const import GAP_MIN_SECONDS, GAP_SETTLE_SECONDS
 from custom_components.delta_m_series.diagnostics import async_get_config_entry_diagnostics
@@ -22,7 +23,13 @@ from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, FakeInverter, inject_advert
 
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "delta_m_series"
 MODULES = sorted(PACKAGE.glob("*.py"))
+# A named read is safe to import only because it is one of the allowlisted reads.
+NAMED_READS = {name for name, value in vars(protocol).items() if isinstance(value, protocol.Read) and value in protocol.READS}
+READ_GROUPS = {"CURVE_PART_READS", "EVENT_LOG_READS", "FIRMWARE_READS"}
 ALLOWED_PROTOCOL_NAMES = {
+    *NAMED_READS,
+    *READ_GROUPS,
+    "Answers",
     "CURVE_READS",
     "NOTIFY_UUID",
     "READS",
@@ -69,6 +76,11 @@ def test_modules_import_only_allowlist_names_from_protocol() -> None:
                 imported.add("protocol")
     assert imported
     assert imported <= ALLOWED_PROTOCOL_NAMES, f"unexpected protocol imports: {imported - ALLOWED_PROTOCOL_NAMES}"
+
+
+def test_read_groups_hold_only_allowlisted_reads() -> None:
+    for name in READ_GROUPS:
+        assert set(getattr(protocol, name)) <= {*protocol.READS, *protocol.CURVE_READS}
 
 
 def test_no_frames_built_outside_protocol() -> None:

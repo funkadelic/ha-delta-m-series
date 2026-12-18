@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_MODEL, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
-from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
+from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS, ReadingDescription, ZigbeeDescription
 from .entity import DeltaEntity
 from .gaps import Gap
 
@@ -25,7 +25,7 @@ async def async_setup_entry(
     """Add the inverter's sensors."""
     keys = MODEL_KEYS[entry.data[CONF_MODEL]]
     async_add_entities(
-        ENERGY_SENSORS.get(description.key, DeltaSensor)(entry.runtime_data, description)
+        ENERGY_SENSORS.get(description.key, ReadingSensor)(entry.runtime_data, description)
         for description in DESCRIPTIONS
         if description.key in keys
     )
@@ -34,7 +34,7 @@ async def async_setup_entry(
 
 
 class DeltaSensor(DeltaEntity, SensorEntity):
-    """A reading from the coordinator's latest poll."""
+    """A sensor that is unavailable while it has no value."""
 
     def __init__(self, coordinator: DeltaCoordinator, description: SensorEntityDescription) -> None:
         super().__init__(coordinator, description.key)
@@ -42,19 +42,23 @@ class DeltaSensor(DeltaEntity, SensorEntity):
 
     @property
     @override
-    def native_value(self) -> Any:
-        if (data := self.coordinator.data_or_none) is None:
-            return None
-        # Description keys are InverterData field names.
-        return getattr(data, self.entity_description.key)
-
-    @property
-    @override
     def available(self) -> bool:
         return super().available and self.native_value is not None
 
 
-class EnergySensor(DeltaSensor, RestoreSensor):
+class ReadingSensor(DeltaSensor):
+    """A reading from the coordinator's latest poll."""
+
+    entity_description: ReadingDescription
+
+    @property
+    @override
+    def native_value(self) -> int | float | None:
+        data = self.coordinator.data_or_none
+        return None if data is None else self.entity_description.value(data)
+
+
+class EnergySensor(ReadingSensor, RestoreSensor):
     """An energy counter, which continues from its stored value after a restart."""
 
     _lowest = 0  # the smallest stored value that can be real
@@ -77,7 +81,7 @@ class EnergySensor(DeltaSensor, RestoreSensor):
 
     @property
     @override
-    def native_value(self) -> Any:
+    def native_value(self) -> int | float | None:
         return self._restored if self.coordinator.data_or_none is None else super().native_value
 
     @property
@@ -173,7 +177,9 @@ class LastEventSensor(DeltaSensor):
 class ZigbeeSensor(DeltaSensor):
     """One value of the inverter's ZigBee link to its gateway."""
 
+    entity_description: ZigbeeDescription
+
     @property
     @override
-    def native_value(self) -> Any:
-        return self.coordinator.optional.zigbee.get(self.entity_description.key)
+    def native_value(self) -> int | str | None:
+        return self.coordinator.optional.zigbee.value(self.entity_description.read)
