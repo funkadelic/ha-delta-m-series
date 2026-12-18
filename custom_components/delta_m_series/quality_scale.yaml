@@ -85,9 +85,7 @@ rules:
   reconfiguration-flow:
     status: exempt
     comment: An entry holds only the inverter's identity and Bluetooth address, and discovery updates the address.
-  repair-issues:
-    status: todo
-    comment: Only an untested-model notice exists; no repair for problems the user can fix.
+  repair-issues: done
   stale-devices:
     status: exempt
     comment: Each config entry is one inverter, so deleting the entry removes its device.
