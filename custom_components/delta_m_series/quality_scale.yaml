@@ -33,8 +33,8 @@ rules:
     status: exempt
     comment: The flow never connects, because the inverter accepts one connection and a flow-time connect would lock out the app.
   test-before-setup:
-    status: todo
-    comment: A known inverter's first refresh runs in the background, so a failure does not raise ConfigEntryNotReady.
+    status: exempt
+    comment: A new inverter is read before setup finishes. A known one loads at once, so a restart keeps the energy totals while it is paused or out of reach.
   unique-config-entry: done
 
   # Silver
@@ -49,8 +49,8 @@ rules:
     status: exempt
     comment: Setup asks for nothing beyond picking the discovered inverter.
   entity-unavailable:
-    status: todo
-    comment: The energy counters and the last event keep their last value while the inverter is unreachable.
+    status: exempt
+    comment: The energy counters and the last event keep their last value on purpose, so a pause or dropout does not blank them. All other sensors become unavailable.
   integration-owner: done
   log-when-unavailable: done
   parallel-updates: done
@@ -77,8 +77,8 @@ rules:
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default:
-    status: todo
-    comment: The diagnostic sensors are enabled by default.
+    status: exempt
+    comment: The diagnostic sensors stay enabled, so their history is there when a fault happens.
   entity-translations: done
   exception-translations: done
   icon-translations: done
