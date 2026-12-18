@@ -1,0 +1,112 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration registers no actions.
+  appropriate-polling: done
+  brands: done
+  common-modules:
+    status: todo
+    comment: Sensors and the switch each define their own entity setup; there is no shared entity base module.
+  config-flow:
+    status: todo
+    comment: The form fields have no data_description text.
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: exempt
+    comment: No third-party requirements; bleak and bleak-retry-connector ship with Home Assistant.
+  docs-actions:
+    status: exempt
+    comment: The integration registers no actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup:
+    status: exempt
+    comment: Entities subscribe to no events; they read coordinator data.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure:
+    status: exempt
+    comment: The flow never connects, because the inverter accepts one connection and a flow-time connect would lock out the app.
+  test-before-setup:
+    status: todo
+    comment: A known inverter's first refresh runs in the background, so a failure does not raise ConfigEntryNotReady.
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: The pause switch stores a flag and drops the link, and neither can fail.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration has no options flow.
+  docs-installation-parameters:
+    status: exempt
+    comment: Setup asks for nothing beyond picking the discovered inverter.
+  entity-unavailable:
+    status: todo
+    comment: The energy counters and the last event keep their last value while the inverter is unreachable.
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: The inverter has no authentication or credentials.
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery: done
+  discovery-update-info: done
+  docs-data-update: done
+  docs-examples:
+    status: todo
+    comment: The README has no automation examples.
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases:
+    status: todo
+    comment: The README has no use-case section.
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry is one inverter, so devices never appear later.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: todo
+    comment: The diagnostic sensors are enabled by default.
+  entity-translations: done
+  exception-translations:
+    status: todo
+    comment: translations/en.json has no exceptions section.
+  icon-translations:
+    status: todo
+    comment: There is no icons.json.
+  reconfiguration-flow:
+    status: todo
+    comment: There is no reconfigure flow.
+  repair-issues:
+    status: todo
+    comment: Only an untested-model notice exists; no repair for problems the user can fix.
+  stale-devices:
+    status: exempt
+    comment: Each config entry is one inverter, so deleting the entry removes its device.
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: exempt
+    comment: The integration makes no HTTP requests.
+  strict-typing: done
