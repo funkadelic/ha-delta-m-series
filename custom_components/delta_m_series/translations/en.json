@@ -13,8 +13,8 @@
     "abort": {
       "already_configured": "This inverter is already set up.",
       "already_in_progress": "Setup for this inverter is already in progress.",
-      "no_devices_found": "No new Delta M4-TL-US or M8-TL-US inverter was found. Check that it's in range of your Bluetooth adapter or ESPHome Bluetooth proxy, and that M Professional isn't connected to it. A proxy needs active connections turned on.",
-      "not_supported": "This device's name doesn't match a Delta M4-TL-US or M8-TL-US inverter."
+      "no_devices_found": "No new Delta M-series inverter was found. Check that it's in range of your Bluetooth adapter or ESPHome Bluetooth proxy, and that M Professional isn't connected to it. A proxy needs active connections turned on.",
+      "not_supported": "This device's name doesn't match a Delta M-series inverter."
     }
   },
   "entity": {
@@ -41,6 +41,12 @@
     },
     "switch": {
       "pause": {"name": "Pause polling"}
+    }
+  },
+  "issues": {
+    "untested_model": {
+      "title": "Untested inverter: {name}",
+      "description": "Delta M-Series sets up the {model} like an M8-TL-US, but no owner has tested it yet. Some readings may be missing or wrong.\n\nPlease [send an inverter report]({url}). The form opens with the model and the integration version filled in. Add the firmware versions from the inverter's device page, and attach the file from **Download diagnostics** on that page. It leaves out the serial number and the Bluetooth address.\n\nIgnore this issue once you have sent the report."
     }
   }
 }

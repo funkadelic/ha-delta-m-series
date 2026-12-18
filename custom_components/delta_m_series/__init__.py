@@ -2,25 +2,56 @@
 
 import logging
 from typing import Final
+from urllib.parse import urlencode
 
 from homeassistant.components import bluetooth
 from homeassistant.const import CONF_ADDRESS, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.loader import async_get_loaded_integration
 
 from .client import DeltaClient
-from .const import CONF_KEY, CONF_PAUSED
+from .const import CONF_KEY, CONF_MODEL, CONF_PAUSED, DOMAIN, UNTESTED_MODELS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: Final = [Platform.SENSOR, Platform.SWITCH]
+_REPORT_URL: Final = "https://github.com/funkadelic/ha-delta-m-series/issues/new"
+
+
+@callback
+def _ask_for_report(hass: HomeAssistant, entry: DeltaConfigEntry) -> None:
+    """Raise a repair issue linking a pre-filled report for a model no owner has confirmed; the link holds no identity."""
+    model = entry.data[CONF_MODEL]
+    if model not in UNTESTED_MODELS:
+        return
+    query = urlencode(
+        {
+            "template": "inverter_report.yml",
+            "title": f"Inverter report: {model}",
+            "model": model,
+            "integration-version": str(async_get_loaded_integration(hass, DOMAIN).version),
+        }
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"untested_model_{entry.entry_id}",
+        config_entry_id=entry.entry_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="untested_model",
+        translation_placeholders={"name": entry.title, "model": model, "url": f"{_REPORT_URL}?{query}"},
+    )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> None:
     """Publish at once for a known serial; a new entry reads its serial first."""
     _LOGGER.debug("Setting up entry %s", entry.title)
+    _ask_for_report(hass, entry)
     serial = "" if entry.unique_id == entry.data[CONF_KEY] else entry.unique_id or ""
-    suffix = entry.data[CONF_KEY].partition("-")[2]  # keys are "<M4|M8>-<4 digits>"
+    suffix = entry.data[CONF_KEY].rpartition("-")[2]  # keys are "<model prefix>-<4 digits>"
     client = DeltaClient(hass, entry.data[CONF_ADDRESS], serial, suffix, entry.options.get(CONF_PAUSED, False))
     # Runs after a failed setup too, so a half-open link never holds the inverter's single slot.
     entry.async_on_unload(client.async_stop)

@@ -12,6 +12,10 @@
     {
       "connectable": true,
       "local_name": "M8-TL-US*"
+    },
+    {
+      "connectable": true,
+      "local_name": "M10*"
     }
   ],
   "categories": [

@@ -119,7 +119,7 @@ async def setup_entry(
     model: str = MODEL,
 ) -> MockConfigEntry:
     """Add an entry in the discovery flow's data shape and set it up."""
-    key = f"{model[:2]}-7890"
+    key = f"{model.removesuffix('-TL-US')}-7890"
     entry = MockConfigEntry(
         domain=DOMAIN,
         title=f"{model} 7890",
