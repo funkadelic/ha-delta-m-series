@@ -64,6 +64,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self.gaps = GapTracker()
         self._filling: asyncio.Task[None] | None = None  # the outage fill running beside the polls
         self.optional = OptionalReads(hass, entry, client)
+        self._extras: asyncio.Task[None] | None = None  # the optional reads running beside the polls
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -158,10 +159,20 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         elif read is not None:
             self.gaps.doubt()
         values["today_energy"] = self._today.check(values["today_energy"])
-        data = InverterData(**values)
-        await self.optional.async_poll(awake=self._nak_streak == 0)
+        self._start_optional()
         self._start_fill()
-        return data
+        return InverterData(**values)
+
+    def _start_optional(self) -> None:
+        """Run the optional reads beside the poll, so a slow one never holds back the live readings."""
+        if self._extras is None or self._extras.done():
+            self._extras = self.config_entry.async_create_background_task(
+                self.hass, self._read_optional(awake=self._nak_streak == 0), name=f"{self.name} optional reads"
+            )
+
+    async def _read_optional(self, awake: bool) -> None:
+        await self.optional.async_poll(awake=awake)
+        self.async_update_listeners()
 
     def _start_fill(self) -> None:
         """Fill settled outages outside the poll: the curve read and a busy recorder can take minutes."""
