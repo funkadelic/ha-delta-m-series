@@ -13,6 +13,15 @@ The integration only reads. It never sends a write command to the inverter. It n
 
 [![Open your Home Assistant instance and open Delta M-Series in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=funkadelic&repository=ha-delta-m-series&category=integration)
 
+## What you can use it for
+
+- Track each inverter's solar production in the Energy dashboard, hour by hour.
+- Compare the PV strings to spot one that is shaded or has stopped producing.
+- Get a notification when an inverter logs an event, such as a fault.
+- Run the dishwasher or charge a car while the sun covers it.
+
+[Automation examples](#automation-examples) has two automations to start from.
+
 ## Features
 
 Each inverter appears as its own device in Home Assistant, with these sensors:
@@ -150,6 +159,57 @@ There is nothing to enter. Home Assistant reads the model and serial number from
 4. For **Solar production power**, choose the inverter's **AC power** sensor. The Energy dashboard then shows what your inverters are producing right now, on its **Now** tab.
 
 If another meter in Home Assistant already measures the same solar production, add only one of them. With both, the dashboard counts your production twice.
+
+## Automation examples
+
+To use one, go to **Settings > Automations & scenes**, create a new automation, choose **Edit in YAML** from the three-dot menu and paste it in. Replace the entity ID with the one from your own inverter. Both show their message in Home Assistant's notifications; to get it on your phone, swap the action for your phone's notify action.
+
+### Tell me when the inverter logs an event
+
+The event log is read once an hour, so the message can come up to an hour after the event.
+
+```yaml
+alias: Inverter logged an event
+triggers:
+  - trigger: state
+    entity_id: sensor.m4_tl_us_7890_last_event
+    not_from:
+      - unavailable
+      - unknown
+    not_to:
+      - unavailable
+      - unknown
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Inverter event
+      message: >-
+        {{ (trigger.to_state.attributes.events | selectattr('time') | first).event or 'An event without a known name' }}
+```
+
+### Tell me when there is plenty of sun
+
+This one waits until **AC power** has been above 3000 W for 10 minutes. Pick a number that fits your inverter.
+
+```yaml
+alias: Plenty of solar power
+triggers:
+  - trigger: power.crossed_threshold
+    target:
+      entity_id: sensor.m4_tl_us_7890_ac_power
+    options:
+      threshold:
+        type: above
+        value:
+          number: 3000
+          unit_of_measurement: W
+      for: "00:10:00"
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Plenty of solar power
+      message: A good time to run the dishwasher.
+```
 
 ## Using the M Professional or M Tool app
 

@@ -65,16 +65,12 @@ rules:
   discovery: done
   discovery-update-info: done
   docs-data-update: done
-  docs-examples:
-    status: todo
-    comment: The README has no automation examples.
+  docs-examples: done
   docs-known-limitations: done
   docs-supported-devices: done
   docs-supported-functions: done
   docs-troubleshooting: done
-  docs-use-cases:
-    status: todo
-    comment: The README has no use-case section.
+  docs-use-cases: done
   dynamic-devices:
     status: exempt
     comment: Each config entry is one inverter, so devices never appear later.
