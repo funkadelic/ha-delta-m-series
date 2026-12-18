@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.delta_m_series.client import BY_KEY
-from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS, FIRMWARE_RETRY_SECONDS
+from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_KEYS, FIRMWARE_PLACEHOLDER_POLLS, FIRMWARE_RETRY_SECONDS
 from custom_components.delta_m_series.firmware import firmware_line, replaces
 
 from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, M4_PV_NIGHT_REPLIES, M4_PV_REPLIES, SERIAL, ack_frame, nak_frame
@@ -171,6 +171,34 @@ async def test_versions_fill_in_as_the_inverter_wakes(
     await poll(hass, freezer)
     assert len(fake_inverter.connections) == 1
     assert asked(fake_inverter.connections[0]) == {"firmware_system": 1, "firmware_power": 3, "firmware_safety": 3}
+
+
+async def test_placeholder_is_real_after_awake_polls(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """A unit that really reports 1.1.0 is believed once AC power has answered for several polls, then asked no more."""
+    wake_up(fake_inverter, (1, 1, 0), (1, 1, 0))
+    entry = await setup_entry(hass)
+    for _ in range(FIRMWARE_PLACEHOLDER_POLLS - 1):
+        assert shown(hass, entry) == "3.2.3"
+        await poll(hass, freezer)
+    assert shown(hass, entry) == "3.2.3 (power 1.1.0, safety 1.1.0)"
+    await poll(hass, freezer)
+    asks = FIRMWARE_PLACEHOLDER_POLLS
+    assert asked(fake_inverter.connections[0]) == {"firmware_system": 1, "firmware_power": asks, "firmware_safety": asks}
+
+
+async def test_asleep_placeholder_never_counts(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """Placeholder answers while AC power is NAKed do not add up to a real version."""
+    go_to_sleep(fake_inverter)
+    fake_inverter.replies["firmware_power"] = ack_frame("firmware_power", bytes((1, 1, 0)))
+    fake_inverter.replies["firmware_safety"] = ack_frame("firmware_safety", bytes((1, 1, 0)))
+    entry = await setup_entry(hass)
+    for _ in range(FIRMWARE_PLACEHOLDER_POLLS + 1):
+        await poll(hass, freezer)
+    assert shown(hass, entry) == "3.2.3"
 
 
 async def test_night_restart_keeps_the_complete_line(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:

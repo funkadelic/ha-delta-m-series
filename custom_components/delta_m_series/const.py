@@ -30,6 +30,7 @@ EXTRA_RETRY_SECONDS: Final = 3600  # after two failed event log or ZigBee reads 
 RAW_KEYS: Final = ("raw_0133", "raw_732e", "raw_7802", "raw_7902", "raw_7903", "raw_c557", "raw_c559", "raw_7b01")
 EVENT_LOG_SECONDS: Final = 3600  # how often the event log is read; new entries are rare
 FIRMWARE_PLACEHOLDER: Final = "1.1.0"  # power and safety answer this while the inverter wakes up
+FIRMWARE_PLACEHOLDER_POLLS: Final = 3  # polls with AC power answering before a repeated 1.1.0 counts as the real version
 
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")
