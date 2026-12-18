@@ -13,7 +13,7 @@ from pytest_homeassistant.components.diagnostics import get_diagnostics_for_conf
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.delta_m_series.client import DeltaClient
-from custom_components.delta_m_series.const import POLL_KEYS
+from custom_components.delta_m_series.const import FIRMWARE_KEYS, POLL_KEYS
 
 from .captured import M4_DAY_VALUES, SERIAL
 from .conftest import ADDRESS, FakeInverter, inject_advert, poll, set_pause, setup_entry, state_of, switch_of
@@ -61,8 +61,8 @@ async def test_pause_while_a_read_is_waited_for(
     assert len(fake_inverter.clients) == 1
     assert switch_of(hass).state == "on"
     assert state_of(hass, "ac_power").state == "unavailable"
-    assert not entry.runtime_data._failing
-    assert entry.runtime_data._firmware_retry_at is None  # a cancelled read is not a failed one
+    assert not entry.runtime_data.optional._failing
+    assert FIRMWARE_KEYS[0] not in entry.runtime_data.optional._due  # a cancelled read is not a failed one
     assert not loud(caplog)
 
 

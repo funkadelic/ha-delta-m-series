@@ -158,7 +158,7 @@ class LastEventSensor(DeltaSensor):
     @property
     @override
     def native_value(self) -> datetime | None:
-        newest = next((event["time"] for event in self.coordinator.events or [] if event["time"]), None)
+        newest = next((event["time"] for event in self.coordinator.optional.events or [] if event["time"]), None)
         if newest is None:
             return None
         # The inverter's clock has no time zone; assume Home Assistant's.
@@ -167,12 +167,12 @@ class LastEventSensor(DeltaSensor):
     @property
     @override
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"events": self.coordinator.events or []}
+        return {"events": self.coordinator.optional.events or []}
 
     @property
     @override
     def available(self) -> bool:
-        return self.coordinator.events is not None  # the last log read stays true through failed polls
+        return self.coordinator.optional.events is not None  # the last log read stays true through failed polls
 
 
 class ZigbeeSensor(DeltaSensor):
@@ -181,4 +181,4 @@ class ZigbeeSensor(DeltaSensor):
     @property
     @override
     def native_value(self) -> Any:
-        return self.coordinator.zigbee.get(self.entity_description.key)
+        return self.coordinator.optional.zigbee.get(self.entity_description.key)

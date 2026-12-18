@@ -88,9 +88,7 @@ rules:
     status: todo
     comment: The diagnostic sensors are enabled by default.
   entity-translations: done
-  exception-translations:
-    status: todo
-    comment: translations/en.json has no exceptions section.
+  exception-translations: done
   icon-translations:
     status: todo
     comment: There is no icons.json.

@@ -102,6 +102,26 @@ async def test_failed_or_refused_log_read_keeps_the_readings_and_the_last_list(
     assert state_of(hass, "last_event").state == "2026-12-01T16:48:31+00:00"
 
 
+async def test_failed_log_read_is_retried_in_five_minutes_then_in_an_hour(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """One dropped link must not hide the log for an hour; a log that keeps failing must not drop the link every five minutes."""
+    fake_inverter.errors["event_log_1"] = BleakError("boom")
+    await setup_entry(hass)
+    await poll(hass, freezer, seconds=260)
+    assert log_reads(fake_inverter) == 1
+    await poll(hass, freezer, seconds=40)
+    assert log_reads(fake_inverter) == 2
+
+    del fake_inverter.errors["event_log_1"]
+    await poll(hass, freezer, seconds=3560)
+    assert log_reads(fake_inverter) == 2
+    assert state_of(hass, "last_event").state == STATE_UNAVAILABLE
+    await poll(hass, freezer, seconds=40)
+    assert log_reads(fake_inverter) == 3
+    assert state_of(hass, "last_event").state == "2026-12-01T16:48:31+00:00"
+
+
 async def test_refused_second_half_keeps_the_whole_list(
     hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
 ) -> None:
