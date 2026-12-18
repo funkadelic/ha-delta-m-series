@@ -3,6 +3,12 @@
 ## [0.5.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.4.0...v0.5.0) (2026-12-17)
 
 
+### What's new
+
+- A new Pause polling switch on each inverter's device page disconnects Home Assistant so you can use Delta's M Professional or M Tool app, then reconnects when you turn it off.
+- When Home Assistant misses part of the day (a pause, a restart, a Bluetooth dropout), it fills the missing hours of energy and AC power in the statistics from the inverter's own stored power curve, so the Energy dashboard and history graphs show the energy in the hours it was produced.
+- Lifetime energy and Today's energy now show kWh on newly added inverters. Inverters added earlier keep Wh until you change the unit in the sensor's settings.
+
 ### Added
 
 * add a switch that frees the inverter for M Professional ([#18](https://github.com/funkadelic/ha-delta-m-series/issues/18)) ([52a306d](https://github.com/funkadelic/ha-delta-m-series/commit/52a306d54c8224cd84645dae5b717cd284abee6a))
