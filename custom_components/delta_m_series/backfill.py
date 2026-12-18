@@ -18,6 +18,7 @@ from homeassistant.components.recorder.statistics import (
     get_metadata,
     statistics_during_period,
 )
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -26,6 +27,7 @@ from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter
 
 from .const import CURVE_ERROR_SHARE, CURVE_ERROR_WH, DOMAIN, FILL_ATTEMPTS
 from .gaps import Gap
+from .issues import raise_unfilled
 from .power_curve import SAMPLE_INTERVAL, floor_hour, hourly_energy, timed
 
 _LOGGER = logging.getLogger(__name__)
@@ -122,10 +124,10 @@ def _in_unit(rows: list[StatisticData], metadata: StatisticMetaData) -> list[Sta
 
 
 async def async_fill_gaps(
-    hass: HomeAssistant, name: str, serial: str, gaps: Sequence[Gap], samples: Sequence[int], end: datetime
+    hass: HomeAssistant, entry: ConfigEntry, serial: str, gaps: Sequence[Gap], samples: Sequence[int], end: datetime
 ) -> list[Gap]:
     """Fill each gap on its own; returns those worth another try."""
-    again = []
+    name, again = entry.title, []
     for gap in gaps:
         try:
             await _fill(hass, name, serial, gap, samples, end)
@@ -134,6 +136,7 @@ async def async_fill_gaps(
         except Exception as err:
             if gap.tries + 1 >= FILL_ATTEMPTS:
                 _LOGGER.warning("Gave up filling the outage of %s %s after %s tries: %s", name, _span(gap), FILL_ATTEMPTS, err)
+                raise_unfilled(hass, entry, gap.start, _span(gap))
             else:
                 _LOGGER.info("Filling the outage of %s %s failed, trying again: %s", name, _span(gap), err)
                 again.append(replace(gap, tries=gap.tries + 1))

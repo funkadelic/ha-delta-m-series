@@ -20,6 +20,7 @@ CONNECT_BUDGET_SECONDS: Final = 50  # two 20 s library tries, backoff, notify an
 CLIENT_IDLE_DISCONNECT_SECONDS: Final = 40  # held across 30 s polls; shorter than the 45 s idle gap that survived at night
 SLOW_POLL_SECONDS: Final = 300  # once AC power stops answering, which frees the link for the app
 NIGHT_POLL_SECONDS: Final = 1800  # the same with the sun down; today's midnight reset then shows within an hour
+UNREACHABLE_SECONDS: Final = 2 * 3600  # about four night polls; leaves most of the curve's 16 hours to fix the link
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
 
 FIRMWARE_KEYS: Final = ("firmware_system", "firmware_power", "firmware_safety")

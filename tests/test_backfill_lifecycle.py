@@ -13,12 +13,13 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.recorder import Recorder
 from homeassistant.components.recorder.tasks import ImportStatisticsTask
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.restore_state import async_get
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed, mock_restore_cache_with_extra_data
 from pytest_homeassistant.components.bluetooth import generate_ble_device, patch_all_discovered_devices
 
-from custom_components.delta_m_series.const import FILL_ATTEMPTS, REQUEST_TIMEOUT_SECONDS
+from custom_components.delta_m_series.const import DOMAIN, FILL_ATTEMPTS, REQUEST_TIMEOUT_SECONDS
 
 from .backfill_support import START, STEP, advance, counter, curve_reads, hours, outage, produce, run
 from .conftest import ADDRESS, NAME, FakeInverter, inject_advert, state_of, wh_of
@@ -86,7 +87,7 @@ async def test_a_fill_that_keeps_failing_is_given_up(
     hass: HomeAssistant, sunny: FakeInverter, freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Each try reads the whole curve, which must not go on for as long as the curve covers the outage."""
-    await outage(hass, sunny, freezer)
+    entry = await outage(hass, sunny, freezer)
     until = START + timedelta(hours=4, minutes=10 + 5 * (FILL_ATTEMPTS + 1))
     with patch("custom_components.delta_m_series.backfill.get_metadata", side_effect=OSError("database is locked")):
         await run(hass, sunny, freezer, until)
@@ -94,6 +95,13 @@ async def test_a_fill_that_keeps_failing_is_given_up(
     assert curve_reads(sunny) == FILL_ATTEMPTS
     assert caplog.text.count("Gave up filling the outage of M4-TL-US 7890") == 1
     assert (await hours(hass, "lifetime_energy"))["21:00"]["change"] == 0
+    (issue,) = [issue for issue in ir.async_get(hass).issues.values() if issue.translation_key == "unfilled_outage"]
+    assert issue.domain == DOMAIN
+    assert issue.issue_id == f"unfilled_outage_{entry.entry_id}_{int((START + timedelta(hours=1, minutes=20)).timestamp())}"
+    assert issue.translation_placeholders == {
+        "name": "M4-TL-US 7890",
+        "span": "from 2026-12-11 12:20:00-08:00 to 2026-12-11 15:10:00-08:00",
+    }
 
 
 async def test_a_fill_is_logged_once_written(

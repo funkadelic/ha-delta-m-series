@@ -27,10 +27,12 @@ from .const import (
     POLL_INTERVAL_SECONDS,
     RATED_WATTS,
     SLOW_POLL_SECONDS,
+    UNREACHABLE_SECONDS,
 )
 from .data import InverterData, device_info
 from .gaps import Gap, GapTracker
 from .guards import LifetimeGuard, TodayGuard
+from .issues import clear_unreachable, raise_unreachable
 from .optional_reads import OptionalReads
 from .protocol import ProtocolError
 
@@ -56,6 +58,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         self.client = client
         self._keys = MODEL_KEYS[entry.data[CONF_MODEL]]
         self._nak_streak = 0
+        self._answered = dt_util.utcnow()  # the last good poll; a start or a resume counts as one
         self._lifetime = LifetimeGuard(RATED_WATTS[entry.data[CONF_MODEL]])
         self._today = TodayGuard()
         self.gaps = GapTracker()
@@ -88,7 +91,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             self.update_interval = None
             await self.client.async_pause()
             self.last_update_success = False
+            clear_unreachable(self.hass, self.config_entry)
         else:
+            self._answered = dt_util.utcnow()
             self.client.resume()
             self.optional.reset()
             self.update_interval = timedelta(seconds=POLL_INTERVAL_SECONDS)
@@ -114,19 +119,28 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         to_sunrise = sun.get_astral_event_next(self.hass, SUN_EVENT_SUNRISE) - dt_util.utcnow()
         return max(SLOW_POLL_SECONDS, min(NIGHT_POLL_SECONDS, int(to_sunrise.total_seconds())))
 
+    def _note_failure(self) -> None:
+        """Raise a repair issue once the inverter has been silent for too long, unless it is paused."""
+        if not self.client.paused and dt_util.utcnow() - self._answered >= timedelta(seconds=UNREACHABLE_SECONDS):
+            raise_unreachable(self.hass, self.config_entry)
+
     async def _async_update_data(self) -> InverterData:
         try:
             values = await self.client.async_read(self._keys)
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
+            self._note_failure()
             key = "paused" if self.client.paused else "unreachable" if str(err) else "no_answer"
             raise UpdateFailedUnreachable(
                 translation_domain=DOMAIN, translation_key=key, translation_placeholders={"reason": str(err)}
             ) from err
         except (BleakError, ProtocolError) as err:
+            self._note_failure()
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="read_failed", translation_placeholders={"reason": str(err)}
             ) from err
+        self._answered = dt_util.utcnow()
+        clear_unreachable(self.hass, self.config_entry)
         # Only the inverter's own AC-power NAK means asleep, never 0 W or the sun.
         self._nak_streak = self._nak_streak + 1 if values["ac_power"] is None else 0
         seconds = self._asleep_seconds() if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
@@ -162,4 +176,5 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         samples = await self.optional.async_read_curve()
         if samples is None:
             return
-        self.gaps.filled(gaps, await async_fill_gaps(self.hass, self.name, self.client.serial, gaps, samples, dt_util.utcnow()))
+        again = await async_fill_gaps(self.hass, self.config_entry, self.client.serial, gaps, samples, dt_util.utcnow())
+        self.gaps.filled(gaps, again)

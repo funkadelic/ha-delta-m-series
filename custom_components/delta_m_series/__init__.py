@@ -13,6 +13,7 @@ from homeassistant.loader import async_get_loaded_integration
 from .client import DeltaClient
 from .const import CONF_KEY, CONF_MODEL, CONF_PAUSED, DOMAIN, UNTESTED_MODELS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
+from .issues import clear_unreachable
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +64,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
 
     coordinator = DeltaCoordinator(hass, entry, client)
     entry.runtime_data = coordinator
+    entry.async_on_unload(lambda: clear_unreachable(hass, entry))
 
     entry.async_on_unload(bluetooth.async_register_advertisement_callback(hass, coordinator.on_advert, entry.data[CONF_ADDRESS]))
     if serial:
