@@ -38,7 +38,8 @@ POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage",
 PV_KEYS: Final = ("pv1_voltage", "pv1_current", "pv2_voltage", "pv2_current")
 PV3_KEYS: Final = ("pv3_voltage", "pv3_current")  # an M4 has no third string and answers these with noise
 CODE_KEYS: Final = ("status_code", "error_code")
-UNTESTED_MODELS: Final = ("M10-4-TL-US",)  # set up from Delta's model list, not yet confirmed by an owner; each asks for a report
+# Set up from Delta's model list, not yet confirmed by an owner; each asks for a report.
+UNTESTED_MODELS: Final = ("M5-TL-US", "M6-TL-US", "M10-TL-US", "M10-4-TL-US")
 _THREE_STRINGS: Final = (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS)
 MODEL_KEYS: Final = {  # per model, in read order
     "M4-TL-US": (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS),
@@ -48,7 +49,14 @@ MODEL_KEYS: Final = {  # per model, in read order
 }
 
 # Lifetime energy bounds, keyed on the advertised model.
-RATED_WATTS: Final = {"M4-TL-US": 4000, "M8-TL-US": 8000, "M10-4-TL-US": 10000}
+RATED_WATTS: Final = {
+    "M4-TL-US": 4000,
+    "M8-TL-US": 8000,
+    "M5-TL-US": 5000,
+    "M6-TL-US": 6000,
+    "M10-TL-US": 10000,
+    "M10-4-TL-US": 10000,
+}
 LIFETIME_RATE_MARGIN: Final = 1.25  # headroom over rated power for clock and rating error
 LIFETIME_SLACK_WH: Final = 100  # absorbs poll jitter when two reads are close together
 RESTART_RISE_HOURS: Final = 30 * 24  # most rated-power hours a first reading after a restart may rise above the stored one

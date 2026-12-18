@@ -12,7 +12,15 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from custom_components.delta_m_series.const import DOMAIN, LIVE_KEYS, MODEL_KEYS, PV3_KEYS, RATED_WATTS, ZIGBEE_KEYS
+from custom_components.delta_m_series.const import (
+    DOMAIN,
+    LIVE_KEYS,
+    MODEL_KEYS,
+    PV3_KEYS,
+    RATED_WATTS,
+    UNTESTED_MODELS,
+    ZIGBEE_KEYS,
+)
 from custom_components.delta_m_series.data import InverterData
 from custom_components.delta_m_series.descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
 from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
@@ -39,6 +47,15 @@ def test_the_m4_list_is_the_m8_list_without_the_third_string() -> None:
     """The M4 answers the third string's reads with noise, so it must never be asked."""
     assert MODEL_KEYS[MODEL] == tuple(key for key in M8_KEYS if key not in PV3_KEYS)
     assert set(PV3_KEYS) <= set(M8_KEYS)
+
+
+@pytest.mark.parametrize("model", UNTESTED_MODELS)
+def test_untested_models_read_like_an_m8_and_are_rated_by_their_number(model: str) -> None:
+    """The rating bounds the lifetime guard, so it comes from the model number."""
+    assert MODEL_KEYS[model] == M8_KEYS
+    match = re.match(r"M(\d+)", model)
+    assert match is not None
+    assert RATED_WATTS[model] == int(match[1]) * 1000
 
 
 def test_readings_sensors_and_names_match_the_keys() -> None:

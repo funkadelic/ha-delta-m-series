@@ -120,7 +120,8 @@ async def test_suffix_keeps_leading_zeros(hass: HomeAssistant, fake_inverter: Fa
         "M4-TL-US  SN: ٧٨٩٠",
         "M4-TL-US  SN: 789",
         "M4-TL-US  SN: 78901",
-        "M5-TL-US  SN: 7890",
+        "M3-TL-US  SN: 7890",
+        "M10-TL-EU  SN: 7890",
         "M4-TL-US  SN: 7890 extra",
     ],
 )

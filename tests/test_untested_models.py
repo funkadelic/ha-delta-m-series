@@ -9,8 +9,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
+from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN
+from custom_components.delta_m_series.const import CONF_KEY, CONF_MODEL, DOMAIN, UNTESTED_MODELS
 
 from .captured import M8_SERIAL, M8_STATES
 from .conftest import M8_ADDRESS, FakeInverter, inject_advert, setup_entry, state_of
@@ -18,7 +20,7 @@ from .conftest import M8_ADDRESS, FakeInverter, inject_advert, setup_entry, stat
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "delta_m_series"
 
 
-@pytest.mark.parametrize("model", ["M10-4-TL-US"])
+@pytest.mark.parametrize("model", UNTESTED_MODELS)
 async def test_an_untested_model_is_set_up_and_asks_for_a_report(hass: HomeAssistant, fake_m8: FakeInverter, model: str) -> None:
     """A discovered untested model reads the M8 list and raises one issue whose link holds no identity."""
     inject_advert(hass, M8_ADDRESS, f"{model}  SN: 7890")
@@ -61,3 +63,23 @@ async def test_tested_models_raise_no_issue(hass: HomeAssistant, fake_inverter: 
     """An M4 is a tested model, so setup raises nothing."""
     await setup_entry(hass)
     assert not [issue for issue in ir.async_get(hass).issues if issue[0] == DOMAIN]
+
+
+async def test_removing_the_entry_removes_its_issue(hass: HomeAssistant, fake_m8: FakeInverter) -> None:
+    """The issue is linked to its entry, so removing the entry clears it."""
+    entry = await setup_entry(hass, address=M8_ADDRESS, model="M10-TL-US")
+    issue_id = f"untested_model_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_diagnostics_of_an_untested_model_hold_no_serial_or_address(
+    hass: HomeAssistant, fake_m8: FakeInverter, hass_client: ClientSessionGenerator
+) -> None:
+    """People attach the file to a public report."""
+    entry = await setup_entry(hass, address=M8_ADDRESS, model="M6-TL-US")
+    data = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+    assert data["model"] == "M6-TL-US"
+    assert M8_SERIAL not in str(data)
+    assert M8_ADDRESS not in str(data)
