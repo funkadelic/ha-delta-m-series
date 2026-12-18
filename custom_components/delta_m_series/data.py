@@ -68,14 +68,19 @@ class InverterData:
         )
 
     def with_live_from(self, last: Self) -> Self:
-        """These readings with the AC and string values of the last poll; the rest keep answering at night."""
+        """These readings with the last poll's values for what goes blank at night; PV power answers 0 W all night."""
         return replace(
-            last,
-            lifetime_energy=self.lifetime_energy,
-            today_energy=self.today_energy,
-            pv_power=self.pv_power,
-            status_code=self.status_code,
-            error_code=self.error_code,
+            self,
+            ac_power=last.ac_power,
+            ac_voltage=last.ac_voltage,
+            ac_current=last.ac_current,
+            ac_frequency=last.ac_frequency,
+            pv1_voltage=last.pv1_voltage,
+            pv1_current=last.pv1_current,
+            pv2_voltage=last.pv2_voltage,
+            pv2_current=last.pv2_current,
+            pv3_voltage=last.pv3_voltage,
+            pv3_current=last.pv3_current,
         )
 
 
