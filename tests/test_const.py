@@ -19,6 +19,7 @@ from custom_components.delta_m_series.const import (
     REQUEST_TIMEOUT_SECONDS,
     RESTART_RISE_HOURS,
     SLOW_POLL_SECONDS,
+    UNTESTED_MODELS,
 )
 from custom_components.delta_m_series.protocol import READS
 
@@ -80,7 +81,7 @@ def test_advert_wait_is_longer_than_the_advert_gap_and_shorter_than_a_poll() -> 
 
 def test_lifetime_bound_constants() -> None:
     """A model missing from the table would crash setup; a margin at or under 1 would reject real production."""
-    assert set(RATED_WATTS) == {"M4-TL-US", "M8-TL-US"}
+    assert set(RATED_WATTS) == {"M4-TL-US", "M8-TL-US", *UNTESTED_MODELS}
     assert all(type(watts) is int and watts > 0 for watts in RATED_WATTS.values())
     assert LIFETIME_RATE_MARGIN > 1
     assert type(LIFETIME_SLACK_WH) is int

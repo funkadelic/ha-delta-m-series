@@ -11,7 +11,23 @@
     },
     {
       "connectable": true,
+      "local_name": "M5-TL-US*"
+    },
+    {
+      "connectable": true,
+      "local_name": "M6-TL-US*"
+    },
+    {
+      "connectable": true,
       "local_name": "M8-TL-US*"
+    },
+    {
+      "connectable": true,
+      "local_name": "M10-TL-US*"
+    },
+    {
+      "connectable": true,
+      "local_name": "M10-4-TL-US*"
     }
   ],
   "categories": [

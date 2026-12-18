@@ -8,18 +8,20 @@ from homeassistant.components.bluetooth import BluetoothServiceInfoBleak, async_
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS
 
-from .const import CONF_KEY, CONF_MODEL, DOMAIN
+from .const import CONF_KEY, CONF_MODEL, DOMAIN, MODEL_KEYS
 
-_NAME: Final = re.compile(r"(M[48]-TL-US)\s+SN:\s*([0-9]{4})\s*", re.ASCII)
+# Untested models are assumed to advertise like the M4 and M8, "<model>  SN: <4 digits>".
+_NAME: Final = re.compile(rf"({'|'.join(map(re.escape, MODEL_KEYS))})\s+SN:\s*([0-9]{{4}})\s*", re.ASCII)
 
 
 def _parse(info: BluetoothServiceInfoBleak) -> tuple[str, dict[str, str]] | None:
-    """The entry title and data for an M4 or M8 advert, or None for any other name."""
+    """The entry title and data for a known M-series advert, or None for any other name."""
     if (match := _NAME.fullmatch(info.name)) is None:
         return None
     model, suffix = match.groups()
-    # Model prefix plus suffix, so an M4 and an M8 with equal digits never collide.
-    return f"{model} {suffix}", {CONF_ADDRESS: info.address, CONF_KEY: f"{model[:2]}-{suffix}", CONF_MODEL: model}
+    # Model prefix plus suffix, so two models with equal digits never collide.
+    key = f"{model.removesuffix('-TL-US')}-{suffix}"
+    return f"{model} {suffix}", {CONF_ADDRESS: info.address, CONF_KEY: key, CONF_MODEL: model}
 
 
 class DeltaConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -61,7 +63,7 @@ class DeltaConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_bluetooth(self, discovery_info: BluetoothServiceInfoBleak) -> ConfigFlowResult:
-        """Handle an advert whose name matches an M4 or M8."""
+        """Handle an advert whose name matches a known M-series model."""
         if (parsed := _parse(discovery_info)) is None:
             return self.async_abort(reason="not_supported")
         await self._async_claim(*parsed, discovered=True)

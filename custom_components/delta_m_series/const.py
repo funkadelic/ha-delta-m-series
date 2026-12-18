@@ -36,13 +36,29 @@ POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage",
 PV_KEYS: Final = ("pv1_voltage", "pv1_current", "pv2_voltage", "pv2_current")
 PV3_KEYS: Final = ("pv3_voltage", "pv3_current")  # an M4 has no third string and answers these with noise
 CODE_KEYS: Final = ("status_code", "error_code")
+# Set up from Delta's model list, not yet confirmed by an owner; each asks for a report.
+UNTESTED_MODELS: Final = ("M5-TL-US", "M6-TL-US", "M10-TL-US", "M10-4-TL-US")
+_TWO_TRACKERS: Final = (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS)
+_THREE_TRACKERS: Final = (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS)
+# Tracker counts from Delta's M-series datasheet (rev 16.1); no PV4 read was ever captured, so the M10-4 shows three of four.
 MODEL_KEYS: Final = {  # per model, in read order
-    "M4-TL-US": (*POLL_KEYS, *PV_KEYS, "pv_power", *CODE_KEYS),
-    "M8-TL-US": (*POLL_KEYS, *PV_KEYS, *PV3_KEYS, "pv_power", *CODE_KEYS),
+    "M4-TL-US": _TWO_TRACKERS,
+    "M5-TL-US": _TWO_TRACKERS,
+    "M6-TL-US": _THREE_TRACKERS,
+    "M8-TL-US": _THREE_TRACKERS,
+    "M10-TL-US": _TWO_TRACKERS,
+    "M10-4-TL-US": _THREE_TRACKERS,
 }
 
-# Lifetime energy bounds, keyed on the advertised model.
-RATED_WATTS: Final = {"M4-TL-US": 4000, "M8-TL-US": 8000}
+# Lifetime energy bounds, keyed on the advertised model; untested models assume the number in the name is kW.
+RATED_WATTS: Final = {
+    "M4-TL-US": 4000,
+    "M8-TL-US": 8000,
+    "M5-TL-US": 5000,
+    "M6-TL-US": 6000,
+    "M10-TL-US": 10000,
+    "M10-4-TL-US": 10000,
+}
 LIFETIME_RATE_MARGIN: Final = 1.25  # headroom over rated power for clock and rating error
 LIFETIME_SLACK_WH: Final = 100  # absorbs poll jitter when two reads are close together
 RESTART_RISE_HOURS: Final = 30 * 24  # most rated-power hours a first reading after a restart may rise above the stored one

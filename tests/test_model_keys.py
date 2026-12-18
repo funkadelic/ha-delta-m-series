@@ -12,7 +12,15 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from custom_components.delta_m_series.const import DOMAIN, LIVE_KEYS, MODEL_KEYS, PV3_KEYS, RATED_WATTS, ZIGBEE_KEYS
+from custom_components.delta_m_series.const import (
+    DOMAIN,
+    LIVE_KEYS,
+    MODEL_KEYS,
+    PV3_KEYS,
+    RATED_WATTS,
+    UNTESTED_MODELS,
+    ZIGBEE_KEYS,
+)
 from custom_components.delta_m_series.data import InverterData
 from custom_components.delta_m_series.descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
 from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
@@ -39,6 +47,18 @@ def test_the_m4_list_is_the_m8_list_without_the_third_string() -> None:
     """The M4 answers the third string's reads with noise, so it must never be asked."""
     assert MODEL_KEYS[MODEL] == tuple(key for key in M8_KEYS if key not in PV3_KEYS)
     assert set(PV3_KEYS) <= set(M8_KEYS)
+
+
+DATASHEET_TRACKERS = {"M5-TL-US": 2, "M6-TL-US": 3, "M10-TL-US": 2, "M10-4-TL-US": 4}
+
+
+@pytest.mark.parametrize("model", UNTESTED_MODELS)
+def test_untested_models_read_their_trackers_and_are_rated_by_their_number(model: str) -> None:
+    """A two-tracker model is never asked for PV3; a fourth tracker has no captured read, so it reads three."""
+    assert MODEL_KEYS[model] == (M8_KEYS if DATASHEET_TRACKERS[model] >= 3 else MODEL_KEYS[MODEL])
+    match = re.match(r"M(\d+)", model)
+    assert match is not None
+    assert RATED_WATTS[model] == int(match[1]) * 1000
 
 
 def test_readings_sensors_and_names_match_the_keys() -> None:

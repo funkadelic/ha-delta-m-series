@@ -154,7 +154,7 @@ async def test_open_form_keeps_a_configured_address(hass: HomeAssistant, fake_in
     assert entry.data[CONF_ADDRESS] == NEW_ADDRESS
 
 
-@pytest.mark.parametrize(("name", "connectable"), [("M5-TL-US  SN: 7890", True), ("M4-TL-US  SN: 7890", False)])
+@pytest.mark.parametrize(("name", "connectable"), [("M3-TL-US  SN: 7890", True), ("M4-TL-US  SN: 7890", False)])
 async def test_nothing_to_add(hass: HomeAssistant, fake_inverter: FakeInverter, name: str, connectable: bool) -> None:
     """Other devices, and inverters only a passive scanner hears, must not be offered."""
     inject_advert(hass, name=name, connectable=connectable)
