@@ -5,12 +5,8 @@ rules:
     comment: The integration registers no actions.
   appropriate-polling: done
   brands: done
-  common-modules:
-    status: todo
-    comment: Sensors and the switch each define their own entity setup; there is no shared entity base module.
-  config-flow:
-    status: todo
-    comment: The form fields have no data_description text.
+  common-modules: done
+  config-flow: done
   config-flow-test-coverage: done
   dependency-transparency:
     status: exempt
@@ -69,16 +65,12 @@ rules:
   discovery: done
   discovery-update-info: done
   docs-data-update: done
-  docs-examples:
-    status: todo
-    comment: The README has no automation examples.
+  docs-examples: done
   docs-known-limitations: done
   docs-supported-devices: done
   docs-supported-functions: done
   docs-troubleshooting: done
-  docs-use-cases:
-    status: todo
-    comment: The README has no use-case section.
+  docs-use-cases: done
   dynamic-devices:
     status: exempt
     comment: Each config entry is one inverter, so devices never appear later.
@@ -89,12 +81,10 @@ rules:
     comment: The diagnostic sensors are enabled by default.
   entity-translations: done
   exception-translations: done
-  icon-translations:
-    status: todo
-    comment: There is no icons.json.
+  icon-translations: done
   reconfiguration-flow:
-    status: todo
-    comment: There is no reconfigure flow.
+    status: exempt
+    comment: An entry holds only the inverter's identity and Bluetooth address, and discovery updates the address.
   repair-issues:
     status: todo
     comment: Only an untested-model notice exists; no repair for problems the user can fix.

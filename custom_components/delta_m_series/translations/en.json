@@ -4,7 +4,8 @@
     "step": {
       "user": {
         "description": "Choose the Delta inverter to add. Home Assistant only reads from it over Bluetooth and never changes its settings. By day Home Assistant keeps the connection open. To use the M Professional app, turn on the inverter's Pause polling switch first.",
-        "data": {"key": "Inverter"}
+        "data": {"key": "Inverter"},
+        "data_description": {"key": "Inverters in Bluetooth range that are not set up yet, by model and the last four digits of the serial number."}
       },
       "bluetooth_confirm": {
         "description": "Add the Delta inverter {name}? Home Assistant only reads from it over Bluetooth and never changes its settings. By day Home Assistant keeps the connection open. To use the M Professional app, turn on the inverter's Pause polling switch first."

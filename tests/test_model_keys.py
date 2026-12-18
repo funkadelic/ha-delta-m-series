@@ -30,7 +30,8 @@ from .captured import CAPTURED_REQUESTS, M4_DAY_VALUES, M8_SERIAL, M8_STATES, SE
 from .conftest import ADDRESS, M8_ADDRESS, M8_MODEL, MODEL, FakeInverter, poll, setup_entry, state_of, wh_of
 
 M8_KEYS = MODEL_KEYS[M8_MODEL]
-TRANSLATIONS = Path(__file__).parent.parent / "custom_components" / "delta_m_series" / "translations" / "en.json"
+PACKAGE = Path(__file__).parent.parent / "custom_components" / "delta_m_series"
+TRANSLATIONS = PACKAGE / "translations" / "en.json"
 
 
 def test_every_model_key_is_an_allowlisted_read() -> None:
@@ -67,6 +68,22 @@ def test_readings_sensors_and_names_match_the_keys() -> None:
     assert {field.name for field in fields(InverterData)} == set(M8_KEYS)
     assert {description.key for description in DESCRIPTIONS} == set(M8_KEYS)
     assert set(names) == {description.translation_key for description in (*DESCRIPTIONS, LAST_EVENT, *ZIGBEE_DESCRIPTIONS)}
+
+
+def test_entities_without_a_device_class_have_an_icon() -> None:
+    """A device class brings its own icon; anything else shows a generic one unless icons.json names it."""
+    icons = json.loads((PACKAGE / "icons.json").read_text(encoding="utf-8"))["entity"]
+    descriptions = (*DESCRIPTIONS, LAST_EVENT, *ZIGBEE_DESCRIPTIONS)
+    assert set(icons["sensor"]) == {d.translation_key for d in descriptions if d.device_class is None}
+    switches = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]["switch"]
+    assert set(icons["switch"]) == set(switches)
+
+
+def test_every_form_field_is_described() -> None:
+    """A field without a description leaves the user to guess what the form wants."""
+    steps = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["config"]["step"]
+    for step in steps.values():
+        assert set(step.get("data_description", {})) == set(step.get("data", {}))
 
 
 def test_only_ac_and_string_readings_are_carried_forward() -> None:
