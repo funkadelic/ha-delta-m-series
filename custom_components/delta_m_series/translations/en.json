@@ -43,6 +43,12 @@
       "pause": {"name": "Pause polling"}
     }
   },
+  "exceptions": {
+    "paused": {"message": "paused"},
+    "no_answer": {"message": "the inverter did not answer in time"},
+    "unreachable": {"message": "{reason}"},
+    "read_failed": {"message": "{reason}"}
+  },
   "issues": {
     "untested_model": {
       "title": "Untested inverter: {name}",

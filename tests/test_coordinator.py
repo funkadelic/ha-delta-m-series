@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 from bleak.exc import BleakError
+from bleak_retry_connector import BleakNotFoundError, BleakOutOfConnectionSlotsError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import SUN_EVENT_SUNRISE
 from homeassistant.core import HomeAssistant
@@ -141,6 +142,8 @@ async def test_interval_failed_poll_keeps_streak(
     fake_inverter.errors["ac_voltage"] = BleakError("not connected")
     await poll(hass, freezer)
     assert interval(entry) == FAST
+    failure = entry.runtime_data.last_exception
+    assert (failure.translation_key, str(failure)) == ("read_failed", "not connected")
     del fake_inverter.errors["ac_voltage"]
     await poll(hass, freezer)
     assert interval(entry) == FAST
@@ -197,7 +200,25 @@ async def test_timeout_is_logged_with_a_reason(
 ) -> None:
     """A poll that times out must log a reason."""
     monkeypatch.setattr(client, "REQUEST_TIMEOUT_SECONDS", 0.05)
-    await setup_entry(hass)
+    entry = await setup_entry(hass)
     fake_inverter.replies["ac_power"] = None
     await poll(hass, freezer, silent=True)
     assert "M4-TL-US 7890 is unavailable: the inverter did not answer in time" in caplog.text
+    assert entry.runtime_data.last_exception.translation_key == "no_answer"
+
+
+@pytest.mark.parametrize("error", [BleakNotFoundError, BleakOutOfConnectionSlotsError])
+async def test_failed_connect_is_logged_with_its_reason(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    error: type[BleakError],
+) -> None:
+    """A poll that cannot connect must log why."""
+    entry = await setup_entry(hass)
+    fake_inverter.connect_error = error("no free {slot}")
+    fake_inverter.drop()
+    await poll(hass, freezer, silent=True)
+    assert "M4-TL-US 7890 is unavailable: no free {slot}" in caplog.text
+    assert entry.runtime_data.last_exception.translation_key == "unreachable"

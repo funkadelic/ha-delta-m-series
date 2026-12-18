@@ -126,9 +126,14 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             values = await self.client.async_read(self._keys)
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
-            raise UpdateFailedUnreachable(str(err) or "the inverter did not answer in time") from err
+            key = "paused" if self.client.paused else "unreachable" if str(err) else "no_answer"
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN, translation_key=key, translation_placeholders={"reason": str(err)}
+            ) from err
         except (BleakError, ProtocolError) as err:
-            raise UpdateFailed(str(err)) from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="read_failed", translation_placeholders={"reason": str(err)}
+            ) from err
         # Only the inverter's own AC-power NAK means asleep, never 0 W or the sun.
         self._nak_streak = self._nak_streak + 1 if values["ac_power"] is None else 0
         seconds = self._asleep_seconds() if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
