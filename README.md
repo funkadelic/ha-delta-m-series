@@ -17,11 +17,25 @@ The integration only reads. It never sends a write command to the inverter. It n
 
 Each inverter appears as its own device in Home Assistant, with these sensors:
 
-- Lifetime energy and Today's energy
-- AC power, AC voltage, AC current and AC frequency
-- PV power, plus PV voltage and PV current for each PV string, a group of solar panels wired to one input (two on the M4-TL-US, three on the M8-TL-US; see [Supported inverters](#supported-inverters) for the others)
-- Status code and Error code, shown as the raw numbers the inverter sends.
-- ZigBee status, ZigBee signal and ZigBee PAN ID, for the link between the inverter and a gateway such as Tesla's
+| Sensor                | Unit of measure |
+| --------------------- | --------------- |
+| Lifetime energy       | kWh             |
+| Today's energy        | kWh             |
+| AC power              | W               |
+| AC voltage            | V               |
+| AC current            | A               |
+| AC frequency          | Hz              |
+| PV power              | W               |
+| PV1, PV2, PV3 voltage | V               |
+| PV1, PV2, PV3 current | A               |
+| Status code           | none            |
+| Error code            | none            |
+| Last event            | date and time   |
+| ZigBee status         | none            |
+| ZigBee signal         | dBm             |
+| ZigBee PAN ID         | none            |
+
+A PV string is a group of solar panels wired to one input. The number of PV voltage and current sensors depends on the model; see [Supported inverters](#supported-inverters). Status code and Error code are the raw numbers the inverter sends. The ZigBee sensors cover the link between the inverter and a gateway such as Tesla's Solar Gateway.
 
 The device page shows the model, the serial number and the firmware versions. The power and safety firmware versions appear once the inverter is awake.
 
@@ -89,7 +103,7 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 ## Supported inverters
 
 | Model | Tested | PV strings with sensors created in HA |
-|---|---|---|
+| ----- | ------ | ------------------------------------- |
 | M4-TL-US | Yes | 2 |
 | M5-TL-US | No | 2 |
 | M6-TL-US | No | 3 |
@@ -99,7 +113,7 @@ The file leaves out the inverter's serial number and its Bluetooth and ZigBee ad
 
 The integration sets up the untested models like the tested ones. For each, Home Assistant also shows an issue under **Settings > Repairs** with a link to a GitHub report that has the model and the integration version filled in. Please send it with the [diagnostics file](#diagnostics) attached.
 
-The M10-4-TL-US has four PV strings, but only the first three get their own sensors; PV power still includes the fourth. Adding the fourth needs a Bluetooth log of M Professional reading an M10-4-TL-US. If you own one and use Android, turn on **Bluetooth HCI snoop log** in Developer options, open the screen in M Professional that shows live PV readings, then open an [issue](https://github.com/funkadelic/ha-delta-m-series/issues) saying you have a log. The log holds the inverter's serial number, so don't attach it to the public issue.
+The M10-4-TL-US has four PV strings, but only the first three (PV1-PV3) get their own sensors; the **PV power** sensor still includes the fourth in its reporting. Adding PV4 needs a Bluetooth log of M Professional reading an M10-4-TL-US. If you own one and use Android, turn on **Bluetooth HCI snoop log** in Developer options, open the screen in M Professional that shows live PV readings, then open an [issue](https://github.com/funkadelic/ha-delta-m-series/issues) saying you have a log. The log holds the inverter's serial number, so don't attach it to the public issue.
 
 See Delta's [M-series page](https://www.delta-americas.com/en-US/products/Solar-Inverters/3998) for the full range.
 
