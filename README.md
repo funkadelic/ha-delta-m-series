@@ -140,15 +140,14 @@ The Bluetooth connection to each inverter has to be strong and steady. With a we
 
 There is nothing to enter. Home Assistant reads the model and serial number from the inverter.
 
-## Energy dashboard
+## Home Assistant Energy dashboard
 
 **Lifetime energy** works as a solar source in Home Assistant's Energy dashboard.
 
 1. Go to **Settings > Dashboards > Energy**.
 2. Under **Solar panels**, select **Add solar production**.
-3. Choose the inverter's **Lifetime energy** sensor and save. With two inverters, add each one.
-
-The same dialog has an optional power sensor. Choose the inverter's **AC power** sensor there and the dashboard also shows what the inverter is producing right now.
+3. For **Solar production energy**, choose the inverter's **Lifetime energy** sensor. With multiple inverters, add each one separately.
+4. For **Solar production power**, choose the inverter's **AC power** sensor. The Energy dashboard then shows what your inverters are producing right now, on its **Now** tab.
 
 If another meter in Home Assistant already measures the same solar production, add only one of them. With both, the dashboard counts your production twice.
 
