@@ -90,6 +90,7 @@ class DeltaClient:
                 deadline = time.monotonic() + READ_BUDGET_SECONDS
                 return {read.key: await self._request(client, read, deadline) for read in reads}
             except Exception, asyncio.CancelledError:
+                self._reading = None  # the link is closing: a stop waits, since cancelling would leave it open
                 await self._drop()
                 raise
             finally:
@@ -152,6 +153,7 @@ class DeltaClient:
                     raise ProtocolError(f"serial {serial} does not match advertised suffix {self._suffix}")
             except BaseException:
                 # Never leave a link whose serial was not verified for a later read to reuse.
+                self._reading = None  # as in _read: a stop waits for the close
                 await self._disconnect(client)
                 raise
         _LOGGER.debug(
@@ -211,6 +213,5 @@ class DeltaClient:
             await self._disconnect(client)
 
     async def _disconnect(self, client: BleakClientWithServiceCache) -> None:
-        self._reading = None  # from here a stop waits; cancelling would leave the link open
         with contextlib.suppress(BleakError, TimeoutError):
             await client.disconnect()
