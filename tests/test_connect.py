@@ -94,3 +94,32 @@ async def test_an_unreachable_inverter_does_not_log_a_receiver_address(
     ours = logged(caplog)
     assert any("M4-TL-US 7890 is unavailable" in m and "garage-proxy" in m for m in ours)
     assert not [m for m in ours if "AA:BB" in m]
+
+
+@pytest.mark.parametrize("key", ["serial_number", "ac_voltage", "firmware_power"], ids=["connect", "poll", "optional"])
+@pytest.mark.parametrize(
+    "reason",
+    [
+        f"garage-proxy ({RECEIVER}): M4-TL-US  SN: 7890 - {ADDRESS} is not connected",
+        f"Peripheral {ADDRESS} changed connection status while waiting for BluetoothGATTWriteResponse",
+    ],
+    ids=["before", "during"],
+)
+async def test_a_link_lost_during_a_read_does_not_log_an_address(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    key: str,
+    reason: str,
+) -> None:
+    """An ESPHome proxy names the inverter, and often itself, when a request finds the link gone."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
+    await setup_entry(hass)
+    fake_inverter.errors[key] = BleakError(reason)
+    fake_inverter.errors[key].__cause__ = RuntimeError(reason)  # as the proxy's client chains it
+    fake_inverter.drop()
+    await poll(hass, freezer)
+    ours = logged(caplog)
+    assert any(reason.rpartition(ADDRESS)[2] in m for m in ours)
+    assert not [m for m in ours if "AA:BB" in m]

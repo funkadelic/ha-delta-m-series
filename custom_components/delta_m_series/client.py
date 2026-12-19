@@ -16,7 +16,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.helpers.event import async_call_later
 
 from .adverts import AdvertWatch
-from .connect import async_find_device, async_open_link
+from .connect import async_find_device, async_open_link, hide_addresses
 from .const import (
     CLIENT_IDLE_DISCONNECT_SECONDS,
     CONNECT_BUDGET_SECONDS,
@@ -99,10 +99,11 @@ class DeltaClient:
                 client = await self._connected()
                 deadline = time.monotonic() + READ_BUDGET_SECONDS
                 return Answers({read.key: await self._request(client, read, deadline) for read in reads})
-            except Exception, asyncio.CancelledError:
+            except (Exception, asyncio.CancelledError) as err:
                 self._reading = None  # the link is closing: a stop waits, since cancelling would leave it open
                 await self._drop()
-                raise
+                hide_addresses(err)
+                raise err from None  # the cause repeats the addresses in debug tracebacks
             finally:
                 self._reading = None
                 if self._client is not None:

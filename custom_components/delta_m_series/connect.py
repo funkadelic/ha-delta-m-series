@@ -19,9 +19,9 @@ type OnDisconnect = Callable[[list[float], BleakClientWithServiceCache], None]
 _ADDRESS = re.compile(r"(?:[0-9a-f]{2}[:_]){5}[0-9a-f]{2}", re.IGNORECASE)  # BlueZ paths use underscores
 
 
-def _hide_addresses(text: str) -> str:
-    """Home Assistant puts a receiver's address in its name, and users post these messages."""
-    return _ADDRESS.sub("XX:XX:XX:XX:XX:XX", text)
+def hide_addresses(err: BaseException) -> None:
+    """Connection errors name the inverter's and the receiver's address, and users post these messages."""
+    err.args = tuple(_ADDRESS.sub("XX:XX:XX:XX:XX:XX", arg) if isinstance(arg, str) else arg for arg in err.args)
 
 
 async def async_find_device(hass: HomeAssistant, address: str, adverts: AdvertWatch) -> BLEDevice:
@@ -30,8 +30,9 @@ async def async_find_device(hass: HomeAssistant, address: str, adverts: AdvertWa
     if await adverts.current():
         device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
     if device is None:
-        reason = bluetooth.async_address_reachability_diagnostics(hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION)
-        raise BleakNotFoundError(_hide_addresses(reason))
+        raise BleakNotFoundError(
+            bluetooth.async_address_reachability_diagnostics(hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION)
+        )
     return device
 
 
@@ -51,9 +52,8 @@ async def async_open_link(
         )
     except BleakError as err:
         # The connector adds the address to its message, which ends up in logs that users post.
-        # Its cause repeats the address in debug tracebacks, so that is dropped.
-        err.args = (_hide_addresses(str(err).replace(f" - {address}", "").replace(address, name)),)
-        raise err from None
+        err.args = (str(err).replace(f" - {address}", "").replace(address, name),)
+        raise
     finally:
         up[0] = time.monotonic()
     return client, up[0]
