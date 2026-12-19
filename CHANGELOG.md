@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.7.1](https://github.com/funkadelic/ha-delta-m-series/compare/v0.7.0...v0.7.1) (2026-12-19)
+
+
+### What's new
+
+- Power, voltage, current and energy readings now update without waiting for the event log, ZigBee and firmware reads, which run in the background.
+- The integration's log messages now use the inverter's name instead of its Bluetooth address, and show only the last four digits of its serial number. Connection errors also leave out the address of the Bluetooth proxy or adapter. If you post a log from an earlier version in an issue, remove the addresses and serial number first.
+- When an outage can't be filled in because there are no hourly statistics near it, the log now gives that reason. Before, it said the statistics were edited or held a reset.
+
+### Fixed
+
+* keep serial numbers and Bluetooth addresses out of logged errors ([#46](https://github.com/funkadelic/ha-delta-m-series/issues/46)) ([55e2db1](https://github.com/funkadelic/ha-delta-m-series/commit/55e2db18a7c5be356b5a204a252fb3f1bae7d1df))
+* keep the Bluetooth address and serial number out of the log ([#41](https://github.com/funkadelic/ha-delta-m-series/issues/41)) ([7de99ef](https://github.com/funkadelic/ha-delta-m-series/commit/7de99ef12b04b609ef2988bc0b3f59218bb8e8d7))
+* show live readings without waiting for the event log and ZigBee reads ([#44](https://github.com/funkadelic/ha-delta-m-series/issues/44)) ([b7bf331](https://github.com/funkadelic/ha-delta-m-series/commit/b7bf3313d1e53b58f785c65ae0d43076f6f12e86))
+
+
+### Changed
+
+* type check readings from the inverter to the sensor ([#45](https://github.com/funkadelic/ha-delta-m-series/issues/45)) ([e28f7d8](https://github.com/funkadelic/ha-delta-m-series/commit/e28f7d88fba334798ecfd207d825cf7066d45db6))
+
+
+### Other Changes
+
+* bump the pip-patch group with 2 updates ([#43](https://github.com/funkadelic/ha-delta-m-series/issues/43)) ([ab32f64](https://github.com/funkadelic/ha-delta-m-series/commit/ab32f645ecb4cd467b28f7fbde4c5ffdf8c9a049))
+
 ## [0.7.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.6.0...v0.7.0) (2026-12-18)
 
 
