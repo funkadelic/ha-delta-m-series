@@ -54,6 +54,7 @@ async def test_curve_is_read_with_the_app_frames_in_order(fake_inverter: FakeInv
     data = b"".join(watts.to_bytes(2, "big") for watts in samples)
     parts = {f"curve_{n + 1}": ack_frame(f"curve_{n + 1}", data[n * 126 : (n + 1) * 126]) for n in range(4)}
     fake_inverter.replies.update(CURVE_ECHOES | parts)
+    await link.async_read([])  # the curve read never connects by itself
     answers = await link.async_read_curve()
     assert [write.hex(" ") for write in fake_inverter.connections[0][1:]] == list(CAPTURED_CURVE_REQUESTS.values())
     assert decode_curve([answers[key] for key in parts], answers["curve_count"]) == samples
@@ -65,6 +66,7 @@ async def test_a_window_the_inverter_did_not_take_stops_the_read(
 ) -> None:
     """Samples from another window would be filed under the wrong hours."""
     fake_inverter.replies.update(CURVE_ECHOES | {key: ack_frame(key, b"\x00\x65")})
+    await link.async_read([])  # the curve read never connects by itself
     with pytest.raises(ProtocolError, match=f"{key} answered 00 65"):
         await link.async_read_curve()
     assert fake_inverter.connections[0][-1].hex(" ") == CAPTURED_CURVE_REQUESTS[key]
