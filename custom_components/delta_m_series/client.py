@@ -101,9 +101,9 @@ class DeltaClient:
                 return Answers({read.key: await self._request(client, read, deadline) for read in reads})
             except (Exception, asyncio.CancelledError) as err:
                 self._reading = None  # the link is closing: a stop waits, since cancelling would leave it open
+                hide_addresses(err)  # first: an error from the drop would be logged with this one
                 await self._drop()
-                hide_addresses(err)
-                raise err from None  # the cause repeats the addresses in debug tracebacks
+                raise
             finally:
                 self._reading = None
                 if self._client is not None:

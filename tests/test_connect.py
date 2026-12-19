@@ -123,3 +123,25 @@ async def test_a_link_lost_during_a_read_does_not_log_an_address(
     ours = logged(caplog)
     assert any(reason.rpartition(ADDRESS)[2] in m for m in ours)
     assert not [m for m in ours if "AA:BB" in m]
+
+
+async def test_a_failing_disconnect_does_not_log_an_address(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unexpected error while closing the link is logged with the read error it interrupted."""
+
+    async def broken_disconnect() -> None:
+        raise OSError("transport gone")
+
+    await setup_entry(hass)
+    fake_inverter.errors["ac_voltage"] = BleakError(f"{ADDRESS} is not connected")
+    fake_inverter.errors["ac_voltage"].__cause__ = RuntimeError(f"Peripheral {ADDRESS} changed connection status")
+    monkeypatch.setattr(fake_inverter.clients[0], "disconnect", broken_disconnect)
+    await poll(hass, freezer)
+    ours = logged(caplog)
+    assert any("transport gone" in m and "is not connected" in m for m in ours)
+    assert not [m for m in ours if "AA:BB" in m]
