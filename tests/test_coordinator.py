@@ -1,5 +1,6 @@
 """Poll interval: 30 s by day, slow after repeated AC-power NAKs, link released overnight."""
 
+import logging
 from datetime import timedelta
 
 import pytest
@@ -21,7 +22,7 @@ from custom_components.delta_m_series.const import (
     SLOW_POLL_SECONDS,
 )
 
-from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, number_frame
+from .captured import M4_DAY_REPLIES, M4_NIGHT_REPLIES, SERIAL, SERIAL_REPLY, number_frame
 from .conftest import FakeInverter, poll, setup_entry
 
 FAST = timedelta(seconds=30)
@@ -222,3 +223,32 @@ async def test_failed_connect_is_logged_with_its_reason(
     await poll(hass, freezer, silent=True)
     assert "M4-TL-US 7890 is unavailable: no free {slot}" in caplog.text
     assert entry.runtime_data.last_exception.translation_key == "unreachable"
+
+
+@pytest.mark.parametrize(
+    ("key", "reply", "reason"),
+    [
+        ("serial_number", SERIAL_REPLY.replace("da ad", "da ae"), "serial reply CRC mismatch"),
+        ("serial_number", SERIAL_REPLY[:-2] + "00", "bad serial reply"),
+        ("pv_power", SERIAL_REPLY, "modbus reply CRC mismatch"),
+    ],
+    ids=["crc", "end-byte", "late-serial"],
+)
+async def test_a_bad_reply_does_not_log_the_serial(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    key: str,
+    reply: str,
+    reason: str,
+) -> None:
+    """Users post these logs, so a damaged reply is described but never quoted."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
+    await setup_entry(hass)
+    fake_inverter.replies[key] = reply
+    fake_inverter.drop()
+    await poll(hass, freezer)
+    ours = [caplog.handler.format(r) for r in caplog.records if r.name.startswith("custom_components.delta_m_series")]
+    assert any(reason in m for m in ours)
+    assert not [m for m in ours if SERIAL in m or SERIAL.encode().hex(" ") in m]

@@ -1,5 +1,6 @@
 """Opening one BLE link through HA's Bluetooth stack, gated on a current advert."""
 
+import re
 import time
 from collections.abc import Callable
 from functools import partial
@@ -14,6 +15,14 @@ from .adverts import AdvertWatch
 from .const import CONNECT_ATTEMPTS
 
 type OnDisconnect = Callable[[list[float], BleakClientWithServiceCache], None]
+
+_ADDRESS = re.compile(r"(?:[0-9a-f]{2}[:_]){5}[0-9a-f]{2}", re.IGNORECASE)  # BlueZ paths use _
+
+
+def hide_addresses(err: BaseException) -> None:
+    """Connection errors name the inverter's and the receiver's address, and users post these messages."""
+    err.args = tuple(_ADDRESS.sub("XX:XX:XX:XX:XX:XX", arg) if isinstance(arg, str) else arg for arg in err.args)
+    err.__cause__ = None  # it repeats the addresses in debug tracebacks; this hides the context too
 
 
 async def async_find_device(hass: HomeAssistant, address: str, adverts: AdvertWatch) -> BLEDevice:

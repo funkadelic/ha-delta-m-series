@@ -102,13 +102,14 @@ def parse_reply(request: bytes, frame: bytes) -> bytes:
     return _parse_modbus(request, frame)
 
 
+# Users post these errors and a damaged frame can hold the serial number, so they give its length, not its bytes.
 def _parse_serial(request: bytes, frame: bytes) -> bytes:
     if len(frame) < 9 or frame[0] != _STX or frame[1] not in (_ACK, _NAK) or frame[2] != _ADDR or frame[-1] != _ETX:
-        raise ProtocolError(f"bad serial reply: {frame.hex(' ')}")
+        raise ProtocolError(f"bad serial reply: {len(frame)} bytes, asked {request[4:6].hex()}")
     if len(frame) != frame[3] + 7:
-        raise ProtocolError(f"serial reply length mismatch: {frame.hex(' ')}")
+        raise ProtocolError(f"serial reply length mismatch: {len(frame)} bytes, asked {request[4:6].hex()}")
     if crc16_arc(frame[1:-3]).to_bytes(2, "little") != frame[-3:-1]:
-        raise ProtocolError(f"serial reply CRC mismatch: {frame.hex(' ')}")
+        raise ProtocolError(f"serial reply CRC mismatch: {len(frame)} bytes, asked {request[4:6].hex()}")
     if frame[4:6] != request[4:6]:
         raise ProtocolError(f"reply is for {frame[4:6].hex()}, asked {request[4:6].hex()}")
     if frame[1] == _NAK:
@@ -118,13 +119,13 @@ def _parse_serial(request: bytes, frame: bytes) -> bytes:
 
 def _parse_modbus(request: bytes, frame: bytes) -> bytes:
     if len(frame) < 5:
-        raise ProtocolError(f"short modbus reply: {frame.hex(' ')}")
+        raise ProtocolError(f"short modbus reply: {len(frame)} bytes, asked {request[2:4].hex()}")
     if crc16_modbus(frame[:-2]).to_bytes(2, "little") != frame[-2:]:
-        raise ProtocolError(f"modbus reply CRC mismatch: {frame.hex(' ')}")
+        raise ProtocolError(f"modbus reply CRC mismatch: {len(frame)} bytes, asked {request[2:4].hex()}")
     if frame[1] == request[1] | 0x80:  # the inverter refuses a register it does not have
         raise ValueNotAvailable(f"modbus exception {frame[2]:#04x} for {request[2:4].hex()}")
     if frame[:6] != request[:6] or len(frame) != 7 + frame[6] + 2:
-        raise ProtocolError(f"modbus reply does not match request: {frame.hex(' ')}")
+        raise ProtocolError(f"modbus reply does not match request: {len(frame)} bytes, asked {request[2:4].hex()}")
     return frame[7:-2]
 
 

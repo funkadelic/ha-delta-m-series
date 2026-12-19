@@ -124,6 +124,7 @@ def test_modbus_exception_reply_means_value_not_available():
         ("ac_power", "02 15 01 04 33 04 06 24 db 2f 03"),  # NAK header on an ACK body, CRC fails
         ("ac_power", "02 06 02 04 33 04 06 24 db 2f 03"),  # wrong address
         ("ac_power", "02 06 01 04 33 04 06 24 db 2f 00"),  # no ETX
+        ("serial_number", "02 4f 41 47 31 32 33 34 03"),  # header lost: the serial stands in its place
         ("pv_power", "ff ff"),  # too short; CRC of the empty payload matches
         ("pv_power", "01 65 b3 b0 00 01 02 05 62 7b 08"),  # CRC flipped
         ("pv_power", "01 65 b3 b1 00 01 02 05 62 7a d8"),  # wrong register, valid CRC
@@ -133,8 +134,11 @@ def test_modbus_exception_reply_means_value_not_available():
 )
 def test_rejects_corrupt_or_mismatched_replies(key, reply):
     request, frame = BY_KEY[key].request, h(reply)
-    with pytest.raises(ProtocolError):
+    with pytest.raises(ProtocolError) as caught:
         parse_reply(request, frame)
+    start = reply[:5]
+    for quoted in (start, start.replace(" ", ""), "OAG"):  # spaced hex, plain hex, the serial as text
+        assert quoted not in str(caught.value)
 
 
 def test_expected_length_of_empty_buffer_is_unknown():
