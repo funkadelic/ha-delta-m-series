@@ -78,9 +78,10 @@ def test_modules_import_only_allowlist_names_from_protocol() -> None:
     assert imported <= ALLOWED_PROTOCOL_NAMES, f"unexpected protocol imports: {imported - ALLOWED_PROTOCOL_NAMES}"
 
 
-def test_read_groups_hold_only_allowlisted_reads() -> None:
+def test_read_groups_hold_only_requests_captured_from_the_app() -> None:
+    captured = {*CAPTURED_REQUESTS.values(), *CAPTURED_CURVE_REQUESTS.values()}
     for name in READ_GROUPS:
-        assert set(getattr(protocol, name)) <= {*protocol.READS, *protocol.CURVE_READS}
+        assert {read.request.hex(" ") for read in getattr(protocol, name)} <= captured, name
 
 
 def test_no_frames_built_outside_protocol() -> None:

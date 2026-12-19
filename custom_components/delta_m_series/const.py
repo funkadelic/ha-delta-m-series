@@ -2,6 +2,8 @@
 
 from typing import Final
 
+from .protocol import EVENT_LOG_READS, FIRMWARE_READS
+
 ADVERT_GAP_MAX_SECONDS: Final = 2  # longest gap between adverts while nothing was connected, rounded up
 
 DOMAIN: Final = "delta_m_series"
@@ -23,8 +25,8 @@ NIGHT_POLL_SECONDS: Final = 1800  # the same with the sun down; today's midnight
 UNREACHABLE_SECONDS: Final = 2 * 3600  # about four night polls; leaves most of the curve's 16 hours to fix the link
 NAK_BACKOFF_COUNT: Final = 3  # one daylight poll NAKed on its own, so a single NAK is not night
 
-FIRMWARE_KEYS: Final = ("firmware_system", "firmware_power", "firmware_safety")
-EVENT_LOG_KEYS: Final = ("event_log_1", "event_log_2")  # ten entries each, newest first
+FIRMWARE_KEYS: Final = tuple(read.key for read in FIRMWARE_READS)
+EVENT_LOG_KEYS: Final = tuple(read.key for read in EVENT_LOG_READS)  # ten entries each, newest first
 ZIGBEE_KEYS: Final = ("zigbee_status", "zigbee_signal", "zigbee_pan_id")  # the link to the Tesla gateway
 ZIGBEE_SECONDS: Final = 300  # how often the ZigBee link is read, also after a first failure
 EXTRA_RETRY_SECONDS: Final = 3600  # after two failed reads of one optional group in a row; each drops the link
