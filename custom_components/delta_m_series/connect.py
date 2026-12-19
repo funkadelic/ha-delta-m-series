@@ -1,5 +1,6 @@
 """Opening one BLE link through HA's Bluetooth stack, gated on a current advert."""
 
+import re
 import time
 from collections.abc import Callable
 from functools import partial
@@ -15,6 +16,13 @@ from .const import CONNECT_ATTEMPTS
 
 type OnDisconnect = Callable[[list[float], BleakClientWithServiceCache], None]
 
+_ADDRESS = re.compile(r"(?:[0-9a-f]{2}[:_]){5}[0-9a-f]{2}", re.IGNORECASE)  # BlueZ paths use underscores
+
+
+def _hide_addresses(text: str) -> str:
+    """Home Assistant puts a receiver's address in its name, and users post these messages."""
+    return _ADDRESS.sub("XX:XX:XX:XX:XX:XX", text)
+
 
 async def async_find_device(hass: HomeAssistant, address: str, adverts: AdvertWatch) -> BLEDevice:
     """The device to connect to, once a current advert exists."""
@@ -22,9 +30,8 @@ async def async_find_device(hass: HomeAssistant, address: str, adverts: AdvertWa
     if await adverts.current():
         device = bluetooth.async_ble_device_from_address(hass, address, connectable=True)
     if device is None:
-        raise BleakNotFoundError(
-            bluetooth.async_address_reachability_diagnostics(hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION)
-        )
+        reason = bluetooth.async_address_reachability_diagnostics(hass, address, bluetooth.BluetoothReachabilityIntent.CONNECTION)
+        raise BleakNotFoundError(_hide_addresses(reason))
     return device
 
 
@@ -44,8 +51,9 @@ async def async_open_link(
         )
     except BleakError as err:
         # The connector adds the address to its message, which ends up in logs that users post.
-        err.args = (str(err).replace(f" - {address}", "").replace(address, name),)
-        raise
+        # Its cause repeats the address in debug tracebacks, so that is dropped.
+        err.args = (_hide_addresses(str(err).replace(f" - {address}", "").replace(address, name)),)
+        raise err from None
     finally:
         up[0] = time.monotonic()
     return client, up[0]

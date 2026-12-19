@@ -1,6 +1,7 @@
 """Opening a link: a connect that never comes up must not erase adverts heard after it failed."""
 
 import asyncio
+import logging
 import time
 from datetime import timedelta
 from typing import Any
@@ -9,13 +10,23 @@ import pytest
 from bleak.exc import BleakError
 from bleak_retry_connector import BleakConnectionError, BleakNotFoundError
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
+from pytest_homeassistant.components.bluetooth import FakeRemoteScanner, generate_advertisement_data, generate_ble_device
 
 from custom_components.delta_m_series import connect
 from custom_components.delta_m_series.adverts import AdvertWatch
 from custom_components.delta_m_series.const import ADVERT_GAP_MAX_SECONDS
 
-from .conftest import ADDRESS, FakeInverter, poll, setup_entry
+from .conftest import ADDRESS, NAME, FakeInverter, poll, setup_entry
+
+RECEIVER = "AA:BB:CC:DD:EE:F1"
+UNNAMED_RECEIVER = "AA:BB:CC:DD:EE:F2"
+
+
+def logged(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The integration's log records as a user would paste them, tracebacks included."""
+    return [caplog.handler.format(r) for r in caplog.records if r.name.startswith("custom_components.delta_m_series")]
 
 
 @pytest.mark.parametrize("failure", [BleakError("connect failed"), asyncio.CancelledError()], ids=["error", "budget"])
@@ -48,10 +59,38 @@ async def test_a_failed_connect_does_not_log_the_address(
     error: type[BleakError],
 ) -> None:
     """The reason is logged as an error, so it reaches public issues without debug logging."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
     await setup_entry(hass)
-    fake_inverter.connect_error = error(f"M4-TL-US 7890 - {ADDRESS}: Failed to connect after 2 attempt(s): {ADDRESS} timed out")
+    reason = f"{ADDRESS} timed out: garage-proxy ({RECEIVER}), device 'dev_{ADDRESS.replace(':', '_')}' not found"
+    fake_inverter.connect_error = error(f"M4-TL-US 7890 - {ADDRESS}: Failed to connect after 2 attempt(s): {reason}")
+    fake_inverter.connect_error.__cause__ = BleakError(reason)  # as the connector chains it
     fake_inverter.drop()
     await poll(hass, freezer)
-    ours = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components.delta_m_series")]
-    assert any("M4-TL-US 7890: Failed to connect after 2 attempt(s): M4-TL-US 7890 timed out" in m for m in ours)
-    assert not [m for m in ours if ADDRESS in m]
+    ours = logged(caplog)
+    expected = "M4-TL-US 7890: Failed to connect after 2 attempt(s): M4-TL-US 7890 timed out: garage-proxy"
+    assert any(expected in m for m in ours)
+    assert not [m for m in ours if "AA:BB" in m or "AA_BB" in m]
+
+
+async def test_an_unreachable_inverter_does_not_log_a_receiver_address(
+    hass: HomeAssistant,
+    fake_inverter: FakeInverter,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Home Assistant names the receivers that hear the inverter; only their readable names may be logged."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
+    monkeypatch.setattr("custom_components.delta_m_series.adverts.ADVERT_WAIT_SECONDS", 0.05)
+    await setup_entry(hass)
+    for source, adapter in ((RECEIVER, "garage-proxy"), (UNNAMED_RECEIVER, UNNAMED_RECEIVER)):
+        scanner = FakeRemoteScanner(source, adapter, None, True)
+        bluetooth.async_register_scanner(hass, scanner)
+        scanner.inject_advertisement(
+            generate_ble_device(address=ADDRESS, name=NAME), generate_advertisement_data(local_name=NAME, rssi=-60)
+        )
+    fake_inverter.drop()
+    await poll(hass, freezer, advert=None, silent=True)
+    ours = logged(caplog)
+    assert any("M4-TL-US 7890 is unavailable" in m and "garage-proxy" in m for m in ours)
+    assert not [m for m in ours if "AA:BB" in m]
