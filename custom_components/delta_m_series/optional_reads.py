@@ -27,12 +27,12 @@ from .const import (
 )
 from .event_log import decode_log
 from .firmware import firmware_line, replaces
-from .power_curve import CURVE_KEYS, CURVE_PARTS, decode_curve
-from .protocol import ProtocolError
+from .power_curve import CURVE_KEYS, decode_curve
+from .protocol import CURVE_PART_READS, EVENT_LOG_READS, FIRMWARE_READS, Answers, ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
 
-type Reader = Callable[[], Awaitable[dict[str, Any]]]
+type Reader = Callable[[], Awaitable[Answers]]
 
 
 class OptionalReads:
@@ -47,13 +47,13 @@ class OptionalReads:
         self._firmware_link = 0
         self._placeholders: dict[str, int] = {}  # consecutive awake polls each version answered the placeholder
         self.events: list[dict[str, Any]] | None = None  # the event log, newest first; None until it is read
-        self.zigbee: dict[str, Any] = {}  # the last ZigBee read
+        self.zigbee = Answers()  # the last ZigBee read
         self._due: dict[str, datetime] = {}  # next read of each group, by its first key
         self._failing: set[str] = set()  # groups whose last read failed; firmware always waits the same
 
     def reset(self) -> None:
         """Make every group due again after a pause; nothing from before counts."""
-        self._due, self._failing, self.zigbee = {}, set(), {}
+        self._due, self._failing, self.zigbee = {}, set(), Answers()
 
     async def async_poll(self, *, awake: bool) -> None:
         """Read what is due on the link the poll just used; `awake` means AC power answered in that poll."""
@@ -84,9 +84,10 @@ class OptionalReads:
         _LOGGER.debug("Firmware of %s: %s", self.name, answers)
         if awake:
             self._placeholders = {key: counts.get(key, 0) + 1 for key, value in answers.items() if value == FIRMWARE_PLACEHOLDER}
-        for key, value in answers.items():
-            if value and (value != FIRMWARE_PLACEHOLDER or self._placeholders.get(key, 0) >= FIRMWARE_PLACEHOLDER_POLLS):
-                self._firmware[key] = value
+        for read in FIRMWARE_READS:
+            value = answers.value(read)
+            if value and (value != FIRMWARE_PLACEHOLDER or self._placeholders.get(read.key, 0) >= FIRMWARE_PLACEHOLDER_POLLS):
+                self._firmware[read.key] = value
         self.publish_firmware()
 
     def publish_firmware(self) -> None:
@@ -100,8 +101,9 @@ class OptionalReads:
     async def _read_events(self) -> None:
         """Refresh the event log once an hour."""
         answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS, EVENT_LOG_RETRY_SECONDS)
-        if answers and all(answers.values()):  # with half the log missing, the last list is the better one
-            entries = [entry for key in EVENT_LOG_KEYS for entry in decode_log(answers[key])]
+        logs = [log for read in EVENT_LOG_READS if answers and (log := answers.value(read))]
+        if len(logs) == len(EVENT_LOG_READS):  # with half the log missing, the last list is the better one
+            entries = [entry for log in logs for entry in decode_log(log)]
             # One repeated byte is taken as an empty slot; any other unreadable entry is still an event.
             self.events = [entry for entry in entries if len(set(entry["raw"].split())) > 1]
 
@@ -117,7 +119,7 @@ class OptionalReads:
         if not answers or None in answers.values():
             return None  # asked again later, until the gap has left the curve
         try:
-            return decode_curve(answers[key] for key in CURVE_PARTS)
+            return decode_curve(answers.value(read) or b"" for read in CURVE_PART_READS)
         except ProtocolError as err:
             _LOGGER.debug("Power curve of %s: %s", self.name, err)
             return None
@@ -125,9 +127,7 @@ class OptionalReads:
     def _is_due(self, keys: Sequence[str], now: datetime) -> bool:
         return now >= self._due.get(keys[0], now)
 
-    async def _read_extra(
-        self, keys: Sequence[str], seconds: int, retry: int, read: Reader | None = None
-    ) -> dict[str, Any] | None:
+    async def _read_extra(self, keys: Sequence[str], seconds: int, retry: int, read: Reader | None = None) -> Answers | None:
         """Read keys on a live link: None keeps the old values, empty means it keeps failing. Never fails the poll."""
         now = dt_util.utcnow()
         if self.client.link_down or not self._is_due(keys, now):
@@ -141,7 +141,7 @@ class OptionalReads:
             repeated = keys[0] in self._failing
             self._failing.add(keys[0])
             self._due[keys[0]] = now + timedelta(seconds=EXTRA_RETRY_SECONDS if repeated else retry)
-            return {} if repeated else None
+            return Answers() if repeated else None
         self._due[keys[0]] = now + timedelta(seconds=seconds)
         self._failing.discard(keys[0])
         return answers

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
 from bleak.exc import BleakError
@@ -20,7 +21,6 @@ from .const import (
     CONF_MODEL,
     CONF_PAUSED,
     DOMAIN,
-    LIVE_KEYS,
     MODEL_KEYS,
     NAK_BACKOFF_COUNT,
     NIGHT_POLL_SECONDS,
@@ -127,7 +127,7 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
 
     async def _async_update_data(self) -> InverterData:
         try:
-            values = await self.client.async_read(self._keys)
+            answers = await self.client.async_read(self._keys)
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
             self._note_failure()
@@ -142,8 +142,9 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             ) from err
         self._answered = dt_util.utcnow()
         clear_unreachable(self.hass, self.config_entry)
+        data = InverterData.from_answers(answers)
         # Only the inverter's own AC-power NAK means asleep, never 0 W or the sun.
-        self._nak_streak = self._nak_streak + 1 if values["ac_power"] is None else 0
+        self._nak_streak = self._nak_streak + 1 if data.ac_power is None else 0
         seconds = self._asleep_seconds() if self._nak_streak >= NAK_BACKOFF_COUNT else POLL_INTERVAL_SECONDS
         if self.update_interval != timedelta(seconds=seconds):
             self.update_interval = timedelta(seconds=seconds)
@@ -151,17 +152,17 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         last = self.data_or_none
         # Not night yet: a stray NAK must not blank the live readings.
         if 0 < self._nak_streak < NAK_BACKOFF_COUNT and self.last_update_success and last is not None:
-            values.update((key, getattr(last, key)) for key in LIVE_KEYS)
-        read = values["lifetime_energy"]
-        values["lifetime_energy"] = self._lifetime.check(read, dt_util.utcnow())
-        if read is not None and read == values["lifetime_energy"]:
+            data = data.with_live_from(last)
+        read = data.lifetime_energy
+        lifetime = self._lifetime.check(read, dt_util.utcnow())
+        if read is not None and read == lifetime:
             self.gaps.note(read, dt_util.utcnow())
         elif read is not None:
             self.gaps.doubt()
-        values["today_energy"] = self._today.check(values["today_energy"])
+        data = replace(data, lifetime_energy=lifetime, today_energy=self._today.check(data.today_energy))
         self._start_optional()
         self._start_fill()
-        return InverterData(**values)
+        return data
 
     def _start_optional(self) -> None:
         """Run the optional reads beside the poll, so a slow one never holds back the live readings."""

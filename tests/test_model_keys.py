@@ -3,7 +3,7 @@
 import json
 import logging
 import re
-from dataclasses import fields
+from dataclasses import asdict, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,7 +14,6 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.delta_m_series.const import (
     DOMAIN,
-    LIVE_KEYS,
     MODEL_KEYS,
     PV3_KEYS,
     RATED_WATTS,
@@ -88,7 +87,9 @@ def test_every_form_field_is_described() -> None:
 
 def test_only_ac_and_string_readings_are_carried_forward() -> None:
     """Counters, PV power and codes keep answering at night; carrying them would hide a real change."""
-    assert set(LIVE_KEYS) == set(M8_KEYS) - {"lifetime_energy", "today_energy", "pv_power", "status_code", "error_code"}
+    last, now = (InverterData(**dict.fromkeys(M8_KEYS, value)) for value in (1, 2))
+    fresh = {"lifetime_energy", "today_energy", "pv_power", "status_code", "error_code"}
+    assert asdict(now.with_live_from(last)) == {key: 2 if key in fresh else 1 for key in M8_KEYS}
 
 
 async def test_both_inverters_side_by_side(
