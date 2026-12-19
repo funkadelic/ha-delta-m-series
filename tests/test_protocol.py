@@ -136,7 +136,9 @@ def test_rejects_corrupt_or_mismatched_replies(key, reply):
     request, frame = BY_KEY[key].request, h(reply)
     with pytest.raises(ProtocolError) as caught:
         parse_reply(request, frame)
-    assert reply[:5] not in str(caught.value)
+    start = reply[:5]
+    for quoted in (start, start.replace(" ", ""), "OAG"):  # spaced hex, plain hex, the serial as text
+        assert quoted not in str(caught.value)
 
 
 def test_expected_length_of_empty_buffer_is_unknown():

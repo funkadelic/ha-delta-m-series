@@ -58,7 +58,7 @@ async def test_a_failed_connect_does_not_log_the_address(
     caplog: pytest.LogCaptureFixture,
     error: type[BleakError],
 ) -> None:
-    """The reason is logged as an error, so it reaches public issues without debug logging."""
+    """The reason is logged above debug level, so it reaches public issues without debug logging."""
     caplog.set_level(logging.DEBUG, logger="custom_components.delta_m_series")
     await setup_entry(hass)
     reason = f"{ADDRESS} timed out: garage-proxy ({RECEIVER}), device 'dev_{ADDRESS.replace(':', '_')}' not found"
@@ -68,7 +68,7 @@ async def test_a_failed_connect_does_not_log_the_address(
     await poll(hass, freezer)
     ours = logged(caplog)
     expected = "M4-TL-US 7890: Failed to connect after 2 attempt(s): M4-TL-US 7890 timed out: garage-proxy"
-    assert any(expected in m for m in ours)
+    assert any(expected in r.getMessage() for r in caplog.records if r.levelno >= logging.INFO)
     assert not [m for m in ours if "AA:BB" in m or "AA_BB" in m]
 
 
