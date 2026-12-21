@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import threading
-from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
@@ -31,9 +30,9 @@ def _custom_integrations(recorder_mock: Recorder, enable_custom_integrations: No
 
 
 @pytest.fixture
-def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> Generator[FakeInverter]:
+def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> FakeInverter:
     freezer.move_to(START)
-    yield fake_inverter
+    return fake_inverter
 
 
 async def test_the_poll_does_not_wait_for_the_curve(
@@ -69,7 +68,7 @@ async def test_an_outage_survives_a_restart_before_it_is_written(
     """Home Assistant can stop while the recorder is still busy with the fill."""
     entry = await outage(hass, sunny, freezer)
     never = asyncio.Event()
-    with patch.object(Recorder, "async_block_till_done", lambda _self: never.wait()):
+    with patch.object(Recorder, "async_block_till_done", side_effect=never.wait):
         await advance(hass, sunny, freezer, START + timedelta(hours=4, minutes=15))
         assert curve_reads(sunny) == 1
         await async_get(hass).async_dump_states()

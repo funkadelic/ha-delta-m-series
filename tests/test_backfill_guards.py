@@ -1,7 +1,6 @@
 """Readings and statistics the fill must not trust or overwrite."""
 
 import asyncio
-from collections.abc import Generator
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
@@ -34,9 +33,9 @@ def _custom_integrations(recorder_mock: Recorder, enable_custom_integrations: No
 
 
 @pytest.fixture
-def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> Generator[FakeInverter]:
+def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> FakeInverter:
     freezer.move_to(START)
-    yield fake_inverter
+    return fake_inverter
 
 
 async def test_a_curve_that_does_not_match_the_counter_is_not_used(
@@ -122,7 +121,7 @@ async def test_a_busy_recorder_does_not_hold_back_readings(
     await outage(hass, sunny, freezer)
     free = asyncio.Event()
     until = START + timedelta(hours=4, minutes=20)
-    with patch.object(Recorder, "async_block_till_done", lambda _self: free.wait()):
+    with patch.object(Recorder, "async_block_till_done", side_effect=free.wait):
         await advance(hass, sunny, freezer, until)
         assert curve_reads(sunny) == 1
         assert wh_of(hass, "lifetime_energy") == str(counter(until))

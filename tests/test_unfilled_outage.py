@@ -1,7 +1,6 @@
 """The repair issue for an outage that stays unfilled appears only when the statistics are wrong."""
 
 import asyncio
-from collections.abc import Generator
 from datetime import timedelta
 
 import pytest
@@ -23,9 +22,9 @@ def _custom_integrations(recorder_mock: Recorder, enable_custom_integrations: No
 
 
 @pytest.fixture
-def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> Generator[FakeInverter]:
+def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> FakeInverter:
     freezer.move_to(START)
-    yield fake_inverter
+    return fake_inverter
 
 
 @pytest.mark.parametrize("recorded", [True, False])
