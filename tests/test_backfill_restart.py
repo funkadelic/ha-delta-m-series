@@ -1,6 +1,5 @@
 """An outage that spans a Home Assistant restart is filled from the stored reading."""
 
-from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 
@@ -21,9 +20,9 @@ def _custom_integrations(recorder_mock: Recorder, enable_custom_integrations: No
 
 
 @pytest.fixture
-def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> Generator[FakeInverter]:
+def sunny(fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory) -> FakeInverter:
     freezer.move_to(START)
-    yield fake_inverter
+    return fake_inverter
 
 
 @pytest.mark.parametrize("stale", [0, 25])

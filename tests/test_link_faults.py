@@ -70,8 +70,9 @@ async def test_one_damaged_reply_never_becomes_a_reading(
     if name in HARMLESS:
         assert await run(freezer, link.async_read(POLL_KEYS)) == M4_DAY_VALUES
     else:
+        read = link.async_read(POLL_KEYS)
         with pytest.raises((ProtocolError, TimeoutError)):
-            await run(freezer, link.async_read(POLL_KEYS))
+            await run(freezer, read)
         assert not fake_inverter.clients[0].is_connected
 
     fake_inverter.fault = lambda _key, fragments: fragments
@@ -169,8 +170,9 @@ async def test_late_reply_from_a_replaced_link_is_ignored(
 async def test_drop_during_the_serial_read_fails_at_once(fake_inverter: FakeInverter, link: DeltaClient) -> None:
     """A link that drops before its serial is read must not wait out the request timeout."""
     fake_inverter.drop_on = "serial_number"
+    task = asyncio.ensure_future(link.async_read(POLL_KEYS))
     with pytest.raises(BleakError):
-        await finish(asyncio.ensure_future(link.async_read(POLL_KEYS)))
+        await finish(task)
 
 
 async def test_drop_during_a_write_leaves_no_unretrieved_error(fake_inverter: FakeInverter, link: DeltaClient) -> None:

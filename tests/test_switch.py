@@ -119,7 +119,8 @@ async def test_the_switch_is_a_named_config_entity_that_stays_available(hass: Ho
     assert switch is not None
     assert (switch.entity_category, switch.unique_id) == (EntityCategory.CONFIG, f"{SERIAL}_pause")
     sensor = er.async_get(hass).async_get(state_of(hass, "ac_power").entity_id)
-    assert sensor is not None and sensor.device_id == switch.device_id
+    assert sensor is not None
+    assert sensor.device_id == switch.device_id
     device = dr.async_get(hass).async_get(switch.device_id or "")
     assert device is not None
     assert (device.name, device.serial_number, device.identifiers) == (TITLE, SERIAL, {(DOMAIN, SERIAL)})

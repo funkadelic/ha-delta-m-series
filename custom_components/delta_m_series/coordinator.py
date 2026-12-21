@@ -131,7 +131,12 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
         # BleakError subclasses, so they are caught first.
         except (BleakNotFoundError, BleakOutOfConnectionSlotsError, TimeoutError) as err:
             self._note_failure()
-            key = "paused" if self.client.paused else "unreachable" if str(err) else "no_answer"
+            if self.client.paused:
+                key = "paused"
+            elif str(err):
+                key = "unreachable"
+            else:
+                key = "no_answer"
             raise UpdateFailedUnreachable(
                 translation_domain=DOMAIN, translation_key=key, translation_placeholders={"reason": str(err)}
             ) from err

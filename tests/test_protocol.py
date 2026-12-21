@@ -104,8 +104,9 @@ def test_assembler_handles_one_byte_fragments():
 @pytest.mark.parametrize("key", ["status_code", "ac_power", "ac_current", "ac_frequency"])
 def test_empty_reply_is_not_a_zero(key):
     read = BY_KEY[key]
+    reply = parse_reply(read.request, h(ack_frame(key, b"")))
     with pytest.raises(ValueNotAvailable):
-        read.decode(parse_reply(read.request, h(ack_frame(key, b""))))
+        read.decode(reply)
 
 
 def test_modbus_exception_reply_means_value_not_available():
