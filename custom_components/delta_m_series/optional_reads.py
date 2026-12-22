@@ -98,6 +98,13 @@ class OptionalReads:
         if device is not None and replaces(line, device.sw_version):
             registry.async_update_device(device.id, sw_version=line)
 
+    @property
+    def installed_firmware(self) -> str | None:
+        """The system version from the device page, which outlives restarts and nights."""
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_device_by_identifier((DOMAIN, self.client.serial), self.config_entry.entry_id)
+        return device.sw_version.partition(" ")[0] if device is not None and device.sw_version else None
+
     async def _read_events(self) -> None:
         """Refresh the event log once an hour."""
         answers = await self._read_extra(EVENT_LOG_KEYS, EVENT_LOG_SECONDS, EVENT_LOG_RETRY_SECONDS)

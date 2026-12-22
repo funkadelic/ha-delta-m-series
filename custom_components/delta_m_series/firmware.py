@@ -1,6 +1,19 @@
-"""The firmware line shown on the device page."""
+"""The firmware line shown on the device page, and the newest version on the list the app uses."""
+
+import re
+from typing import Final
 
 from .const import FIRMWARE_PLACEHOLDER
+
+_VERSION: Final = r"\d{2}\.\d{2}\.\d{2}"
+# The whole file name only, so a backup copy or a longer name doesn't count.
+_LISTED: Final = re.compile(rf"(?<![\w.-])MARIO_SYS_({_VERSION})_PWR_{_VERSION}_ENS_{_VERSION}\.bin(?![\w.-])", re.ASCII)
+
+
+def newest_listed(listing: str) -> str | None:
+    """The highest system version among the listed file names, written like the inverter's own, or None."""
+    versions = [tuple(map(int, version.split("."))) for version in _LISTED.findall(listing)]
+    return ".".join(map(str, max(versions))) if versions else None
 
 
 def firmware_line(system: str | None, power: str | None, safety: str | None) -> str | None:

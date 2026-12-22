@@ -9,7 +9,7 @@
 
 A Home Assistant integration for Delta M-series solar inverters (tested on the M4-TL-US and M8-TL-US, with [other models](#supported-inverters) set up as untested). It reads live production data from the inverter over Bluetooth, through a Bluetooth adapter on Home Assistant or an ESPHome Bluetooth proxy. You can add each inverter to the Energy dashboard as a solar production source.
 
-The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring.
+The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring, and it contacts nothing on the internet unless you turn on the [firmware update check](#firmware-update-check).
 
 [![Open your Home Assistant instance and open Delta M-Series in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=funkadelic&repository=ha-delta-m-series&category=integration)
 
@@ -40,13 +40,14 @@ Each inverter appears as its own device in Home Assistant, with these sensors:
 | Status code           | none            |
 | Error code            | none            |
 | Last event            | date and time   |
+| Firmware version      | none            |
 | ZigBee status         | none            |
 | ZigBee signal         | dBm             |
 | ZigBee PAN ID         | none            |
 
 A PV string is a group of solar panels wired to one input. The number of PV voltage and current sensors depends on the model; see [Supported inverters](#supported-inverters). Status code and Error code are the raw numbers the inverter sends. The ZigBee sensors cover the link between the inverter and a gateway such as Tesla's Solar Gateway.
 
-The device page shows the model, the serial number and the firmware versions. The power and safety firmware versions appear once the inverter is awake.
+**Firmware version** is the inverter's system firmware. The device page also shows the model, the serial number and all three firmware versions (system, power and safety). The power and safety firmware versions appear once the inverter is awake.
 
 At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. **PV power** still answers and shows 0 W.
 
@@ -92,6 +93,17 @@ An event the integration can't name yet shows its raw bytes instead. An event wi
 ### Pause polling
 
 Each inverter has a **Pause polling** switch on its device page. Turn it on and Home Assistant disconnects from that inverter and stays away until you turn it off. Use it when you want to connect with Delta's M Professional or M Tool app, because the inverter accepts one Bluetooth connection at a time and Home Assistant normally holds it. For what the sensors show during a pause, see [Using the M Professional or M Tool app](#using-the-m-professional-or-m-tool-app).
+
+### Firmware update check
+
+Home Assistant can tell you when newer firmware is listed for an M4-TL-US or M8-TL-US. This is off by default, because it is the only thing in the integration that uses the internet.
+
+To turn it on, open the inverter's device page, select the disabled **Firmware update** entity, open its settings and turn on **Enabled**. Do this for each inverter you want checked. To stop the check, disable the entity again.
+
+- Once a day, and when Home Assistant starts, it makes one web request per enabled inverter for a list of firmware files, to the same server the M Professional app uses. That server is on the domain of Delta Networks (Xiamen), which appears to be a Delta group company. It sends nothing about your inverter, but the server sees your IP address, as with any website.
+- **Firmware update** shows **Update available** or **Up-to-date**. Select it to see the installed and the latest version. It never downloads or installs firmware; use the M Professional or M Tool app for that.
+- The list doesn't say which models a version is for, so check in the app before you update.
+- The connection to that server is not encrypted, and the list isn't documented. If it goes away, the entity keeps the last version it saw, or shows as unknown after a restart.
 
 ### Diagnostics
 
@@ -216,7 +228,7 @@ actions:
 
 An inverter accepts one Bluetooth connection at a time, and by day Home Assistant holds it, so the M Professional or M Tool app can't connect. Turn on **Pause polling** on the inverter's device page and Home Assistant disconnects and leaves that inverter alone until you turn the switch off again. A restart of Home Assistant does not end the pause. Each inverter has its own switch.
 
-While paused, **Lifetime energy**, **Today's energy** and **Last event** keep their last value, and the other sensors are unavailable. If Home Assistant restarts during a pause, **Last event** is unavailable too until you turn the switch off. **Lifetime energy** catches up once polling resumes. **Today's energy** does too, unless the pause runs past midnight: what the inverter produced after you paused it is then missing from that day.
+While paused, **Lifetime energy**, **Today's energy**, **Last event** and **Firmware version** keep their last value, and the other sensors are unavailable. If Home Assistant restarts during a pause, **Last event** is unavailable too until you turn the switch off. **Lifetime energy** catches up once polling resumes. **Today's energy** does too, unless the pause runs past midnight: what the inverter produced after you paused it is then missing from that day.
 
 ## Updating and removing
 

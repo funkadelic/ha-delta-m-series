@@ -21,7 +21,7 @@ from custom_components.delta_m_series.const import (
     ZIGBEE_KEYS,
 )
 from custom_components.delta_m_series.data import InverterData
-from custom_components.delta_m_series.descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS
+from custom_components.delta_m_series.descriptions import DESCRIPTIONS, FIRMWARE_VERSION, LAST_EVENT, ZIGBEE_DESCRIPTIONS
 from custom_components.delta_m_series.guards import LifetimeGuard, TodayGuard
 from custom_components.delta_m_series.protocol import READS
 
@@ -66,16 +66,19 @@ def test_readings_sensors_and_names_match_the_keys() -> None:
     names = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]["sensor"]
     assert {field.name for field in fields(InverterData)} == set(M8_KEYS)
     assert {description.key for description in DESCRIPTIONS} == set(M8_KEYS)
-    assert set(names) == {description.translation_key for description in (*DESCRIPTIONS, LAST_EVENT, *ZIGBEE_DESCRIPTIONS)}
+    assert set(names) == {
+        description.translation_key for description in (*DESCRIPTIONS, LAST_EVENT, FIRMWARE_VERSION, *ZIGBEE_DESCRIPTIONS)
+    }
 
 
 def test_entities_without_a_device_class_have_an_icon() -> None:
     """A device class brings its own icon; anything else shows a generic one unless icons.json names it."""
     icons = json.loads((PACKAGE / "icons.json").read_text(encoding="utf-8"))["entity"]
-    descriptions = (*DESCRIPTIONS, LAST_EVENT, *ZIGBEE_DESCRIPTIONS)
+    descriptions = (*DESCRIPTIONS, LAST_EVENT, FIRMWARE_VERSION, *ZIGBEE_DESCRIPTIONS)
     assert set(icons["sensor"]) == {d.translation_key for d in descriptions if d.device_class is None}
-    switches = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]["switch"]
-    assert set(icons["switch"]) == set(switches)
+    names = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]
+    assert set(icons["switch"]) == set(names["switch"])
+    assert set(icons["update"]) == set(names["update"])  # its class has an icon, but the chip says firmware
 
 
 def test_every_form_field_is_described() -> None:
@@ -108,7 +111,9 @@ async def test_both_inverters_side_by_side(
     registry, devices = er.async_get(hass), dr.async_get(hass)
     for entry, serial, model in ((m4_entry, SERIAL, MODEL), (m8_entry, M8_SERIAL, M8_MODEL)):
         registered = {e.unique_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
-        assert registered == {f"{serial}_{key}" for key in (*MODEL_KEYS[model], "last_event", *ZIGBEE_KEYS, "pause")}
+        assert registered == {
+            f"{serial}_{key}" for key in (*MODEL_KEYS[model], "last_event", *ZIGBEE_KEYS, "pause", "firmware", "firmware_version")
+        }
         device = devices.async_get_device_by_identifier((DOMAIN, serial), entry.entry_id)
         assert device is not None
         assert (device.model, device.serial_number) == (model, serial)

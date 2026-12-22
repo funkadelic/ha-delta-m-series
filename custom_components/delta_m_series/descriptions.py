@@ -147,6 +147,10 @@ LAST_EVENT = SensorEntityDescription(
     entity_category=EntityCategory.DIAGNOSTIC,
 )
 
+FIRMWARE_VERSION = SensorEntityDescription(
+    key="firmware_version", translation_key="firmware_version", entity_category=EntityCategory.DIAGNOSTIC
+)
+
 ZIGBEE_DESCRIPTIONS = (
     ZigbeeDescription(
         key="zigbee_status", read=ZIGBEE_STATUS, translation_key="zigbee_status", entity_category=EntityCategory.DIAGNOSTIC
