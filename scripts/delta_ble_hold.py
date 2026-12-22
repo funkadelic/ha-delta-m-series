@@ -12,6 +12,7 @@ One-shot read of every key:  py -u delta_ble_hold.py M4-TL-US --all --gaps=0
 import asyncio
 import contextlib
 import csv
+import inspect
 import sys
 import time
 from collections import deque
@@ -74,6 +75,27 @@ def classify(read, frame: bytes | None) -> tuple[str, str]:
         return "BAD", str(err)
 
 
+def answers(read, frame: bytes) -> bool:
+    """Say whether a frame is a valid reply, refusals included, to this read."""
+    try:
+        parse_reply(read.request, frame)
+    except ValueNotAvailable:
+        return True
+    except ProtocolError:
+        return False
+    return True
+
+
+async def own_reply(got: asyncio.Queue, read) -> bytes:
+    """Return the next frame, skipping late replies to other reads. Damaged frames are returned, to be logged as BAD."""
+    while True:
+        frame = await got.get()
+        # A modbus exception names no register, so a late one still counts as the answer to any modbus read.
+        if answers(read, frame) or not any(answers(r, frame) for r in READS):
+            return frame
+        log(f"skipped a late reply while waiting for {read.key}: {len(frame)} bytes")
+
+
 async def request(client, asm: FrameAssembler, got: asyncio.Queue, read, session: int, poll_no: int) -> tuple[str, str]:
     """Send one allowlisted read, write its CSV row and return (status, value)."""
     asm.reset()
@@ -86,7 +108,7 @@ async def request(client, asm: FrameAssembler, got: asyncio.Queue, read, session
         emit(session, poll_no, read.key, "WRITEFAIL", value=repr(err))
         raise
     try:
-        frame = await asyncio.wait_for(got.get(), timeout=2)
+        frame = await asyncio.wait_for(own_reply(got, read), timeout=2)
     except TimeoutError:
         frame = None
     status, value = classify(read, frame)
@@ -110,19 +132,37 @@ def on_adv(device, adv) -> None:
             FOUND.set()
 
 
-def check_stall(session: int) -> None:
+def check_stall(session: int) -> bool:
     quiet = time.monotonic() - SEEN["any"]  # no device of any kind: the PC adapter has gone deaf
-    if quiet > 120 and not NO_SCAN:
+    stalled = quiet > 120 and not NO_SCAN
+    if stalled:
         log("SCAN STALL: toggle Bluetooth")
         emit(session, 0, "stall", "STALL", value=round(quiet))
+    return stalled
 
 
-async def next_advert(session: int) -> None:
+async def stop_scanner(scanner: BleakScanner) -> None:
+    """Stop the scanner if it runs; bleak's Windows backend asserts when it does not."""
+    with contextlib.suppress(AssertionError, OSError, BleakError):  # TimeoutError is an OSError
+        await asyncio.wait_for(scanner.stop(), timeout=10)
+
+
+async def restart_scanner(scanner: BleakScanner) -> None:
+    """Start scanning afresh, since a scanner stays deaf after a Bluetooth toggle."""
+    await stop_scanner(scanner)
+    try:
+        await scanner.start()
+    except (OSError, BleakError) as err:  # Bluetooth is still off: the next stall check tries again
+        log(f"scanner restart failed: {err!r}")
+
+
+async def next_advert(scanner: BleakScanner, session: int) -> None:
     FOUND.clear()
     while not FOUND.is_set():
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(FOUND.wait(), timeout=30)
-        check_stall(session)
+        if check_stall(session):
+            await restart_scanner(scanner)
 
 
 async def poll(client, asm, got, dropped, gaps: deque, session: int) -> str:  # DROP, DEAD or '' when done
@@ -187,7 +227,15 @@ async def run_session(scanner: BleakScanner, gaps: deque, session: int) -> None:
             await client.disconnect()
 
 
+def log_requests() -> None:
+    """Log which protocol.py was loaded and what will be sent, so a stale copy beside the script shows."""
+    log(f"protocol: {inspect.getfile(parse_reply)}")
+    for read in (READS[0], *PROBES):
+        log(f"  {read.key}: {read.request.hex(' ')}")
+
+
 async def main() -> None:
+    log_requests()
     scanner = BleakScanner(on_adv)
     await scanner.start()
     gaps = deque(enumerate(SCHEDULE, 1))  # one schedule per run: a drop resumes it
@@ -195,13 +243,12 @@ async def main() -> None:
     try:
         while gaps:
             session += 1
-            await next_advert(session)
+            await next_advert(scanner, session)
             await run_session(scanner, gaps, session)
             if NO_SCAN:
                 break
     finally:
-        if not NO_SCAN:
-            await scanner.stop()
+        await stop_scanner(scanner)
 
 
 if __name__ == "__main__":

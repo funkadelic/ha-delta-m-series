@@ -13,7 +13,7 @@ from types import ModuleType
 
 import pytest
 
-from custom_components.delta_m_series.protocol import crc16_modbus
+from custom_components.delta_m_series.protocol import FrameAssembler, crc16_modbus
 
 from .captured import M4_NIGHT_REPLIES
 
@@ -136,6 +136,26 @@ def test_script_sends_the_serial_read_before_any_probe() -> None:
     assert serial < text.index("for r in PROBES:")
 
 
+def test_every_request_call_passes_an_allowlisted_read() -> None:
+    """The write sends read.request, so the read itself must come from READS[0] or PROBES."""
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    reads: list[str] = []
+
+    def visit(node: ast.AST, probe_names: frozenset[str]) -> None:
+        if isinstance(node, ast.For) and ast.unparse(node.iter) == "PROBES":
+            probe_names |= {ast.unparse(node.target)}
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "request":
+            read = ast.unparse(node.args[3])
+            reads.append("a probe" if read in probe_names else read)
+        for child in ast.iter_child_nodes(node):
+            visit(child, probe_names)
+
+    visit(tree, frozenset())
+    uses = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "request"]
+    assert sorted(reads) == ["READS[0]", "a probe"]
+    assert len(uses) == len(reads), "request is used other than by a direct call"
+
+
 def test_script_builds_no_frames_itself() -> None:
     """Hand-built bytes would bypass the allowlist that tests/test_protocol.py checks against the app."""
     text = SCRIPT.read_text(encoding="utf-8")
@@ -161,3 +181,78 @@ async def test_a_round_of_timeouts_ends_the_session(
     assert await hold.poll(None, None, None, asyncio.Event(), gaps, 1) == result
     assert sent[0] == "serial_number"
     assert len(gaps) == gaps_left
+
+
+class FakeClient:
+    """Queue the given frames when a request is written, as notifications would."""
+
+    def __init__(self, got: asyncio.Queue, *frames: bytes) -> None:
+        self._got = got
+        self._frames = frames
+
+    async def write_gatt_char(self, *_args: object, **_kwargs: object) -> None:
+        for frame in self._frames:
+            self._got.put_nowait(frame)
+
+
+async def ask(hold: ModuleType, key: str, *frames: bytes) -> tuple[str, str]:
+    """Send one read whose answer is `frames`, in order."""
+    got: asyncio.Queue = asyncio.Queue()
+    return await hold.request(FakeClient(got, *frames), FrameAssembler(), got, read_for(hold, key), 1, 1)
+
+
+async def test_late_reply_to_another_read_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A reply that arrives after its own read timed out must not cost the next read its answer."""
+    hold = load(monkeypatch)
+    late_nak = bytes.fromhex(M4_NIGHT_REPLIES["ac_power"])
+    assert await ask(hold, "lifetime_energy", late_nak, bytes.fromhex(LIFETIME_REPLY)) == ("ACK", "59294768")
+
+
+async def test_damaged_reply_is_still_logged_as_bad(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skipping late replies must not hide frames that fail their CRC."""
+    hold = load(monkeypatch)
+    damaged = bytes.fromhex(LIFETIME_REPLY.replace("db 4d", "db 4e"))
+    assert (await ask(hold, "lifetime_energy", damaged))[0] == "BAD"
+
+
+class FakeScanner:
+    """Behave like bleak's Windows scanner: stopping a stopped one asserts, and starting can fail."""
+
+    def __init__(self, hold: ModuleType, failures: int) -> None:
+        self._hold = hold
+        self._failures = failures
+        self.running = True
+        self.starts = 0
+
+    async def stop(self) -> None:
+        assert self.running
+        self.running = False
+
+    async def start(self) -> None:
+        self.starts += 1
+        if self.starts <= self._failures:
+            raise self._hold.BleakError("Bluetooth radio is not powered on")
+        self.running = True
+        self._hold.FOUND.set()
+
+
+async def test_stalled_scan_restarts_until_bluetooth_is_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scanner stays deaf after a Bluetooth toggle, and Bluetooth can still be off at the first restart."""
+    hold = load(monkeypatch)
+    wait_for = asyncio.wait_for
+    monkeypatch.setattr(hold.asyncio, "wait_for", lambda aw, timeout: wait_for(aw, min(timeout, 0.01)))
+    monkeypatch.setitem(hold.SEEN, "any", hold.time.monotonic() - 121)
+    scanner = FakeScanner(hold, failures=1)
+    await wait_for(hold.next_advert(scanner, 1), 5)
+    assert scanner.starts == 2
+    assert scanner.running
+
+
+def test_loaded_protocol_and_requests_are_logged(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A stale protocol.py beside the script on Windows must be visible in the log."""
+    hold = load(monkeypatch)
+    hold.log_requests()
+    out = capsys.readouterr().out
+    assert "protocol.py" in out
+    for read in (hold.READS[0], *hold.PROBES):
+        assert f"{read.key}: {read.request.hex(' ')}" in out
