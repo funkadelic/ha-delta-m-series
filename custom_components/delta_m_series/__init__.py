@@ -17,7 +17,7 @@ from .issues import clear_unreachable
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: Final = [Platform.SENSOR, Platform.SWITCH]
+PLATFORMS: Final = [Platform.SENSOR, Platform.SWITCH, Platform.UPDATE]
 _REPORT_URL: Final = "https://github.com/funkadelic/ha-delta-m-series/issues/new"
 
 

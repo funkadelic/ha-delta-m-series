@@ -9,7 +9,7 @@
 
 A Home Assistant integration for Delta M-series solar inverters (tested on the M4-TL-US and M8-TL-US, with [other models](#supported-inverters) set up as untested). It reads live production data from the inverter over Bluetooth, through a Bluetooth adapter on Home Assistant or an ESPHome Bluetooth proxy. You can add each inverter to the Energy dashboard as a solar production source.
 
-The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring.
+The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring, and it contacts nothing on the internet unless you turn on the [firmware update check](#firmware-update-check).
 
 [![Open your Home Assistant instance and open Delta M-Series in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=funkadelic&repository=ha-delta-m-series&category=integration)
 
@@ -92,6 +92,17 @@ An event the integration can't name yet shows its raw bytes instead. An event wi
 ### Pause polling
 
 Each inverter has a **Pause polling** switch on its device page. Turn it on and Home Assistant disconnects from that inverter and stays away until you turn it off. Use it when you want to connect with Delta's M Professional or M Tool app, because the inverter accepts one Bluetooth connection at a time and Home Assistant normally holds it. For what the sensors show during a pause, see [Using the M Professional or M Tool app](#using-the-m-professional-or-m-tool-app).
+
+### Firmware update check
+
+Home Assistant can tell you when Delta lists newer firmware for an M4-TL-US or M8-TL-US. This is off by default, because it is the only thing in the integration that uses the internet.
+
+To turn it on, open the inverter's device page, select the disabled **Firmware** entity, open its settings and turn on **Enabled**. Do this for each inverter you want checked. To stop the check, disable the entity again.
+
+- Once a day, and when Home Assistant starts, it reads the list of firmware files that the M Professional app uses. It sends nothing about your inverter, but the server sees your IP address, as with any website.
+- It only shows the installed and the latest version. It never downloads or installs firmware; use M Professional for that.
+- The list doesn't say which models a version is for, so check in M Professional before you update.
+- The connection to Delta's server is not encrypted, and Delta doesn't document the list. If it goes away, the entity keeps the last version it saw, or shows as unknown after a restart.
 
 ### Diagnostics
 

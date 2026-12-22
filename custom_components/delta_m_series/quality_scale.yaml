@@ -77,8 +77,8 @@ rules:
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default:
-    status: exempt
-    comment: The diagnostic sensors stay enabled, so their history is there when a fault happens.
+    status: done
+    comment: Only the firmware update check is disabled. The diagnostic sensors stay enabled, so their history is there when a fault happens.
   entity-translations: done
   exception-translations: done
   icon-translations: done
@@ -92,7 +92,5 @@ rules:
 
   # Platinum
   async-dependency: done
-  inject-websession:
-    status: exempt
-    comment: The integration makes no HTTP requests.
+  inject-websession: done
   strict-typing: done
