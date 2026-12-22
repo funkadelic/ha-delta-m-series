@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.7.1...v0.8.0) (2026-12-22)
+
+
+### Added
+
+* add an opt-in firmware update check ([#51](https://github.com/funkadelic/ha-delta-m-series/issues/51)) ([10359bc](https://github.com/funkadelic/ha-delta-m-series/commit/10359bc07c2e1cb8f5eb7a083b1e53c6ec1e09ec))
+
+
+### Fixed
+
+* stop the Bluetooth hold script losing replies and stalling ([#50](https://github.com/funkadelic/ha-delta-m-series/issues/50)) ([76501e1](https://github.com/funkadelic/ha-delta-m-series/commit/76501e1172fabf02e5159c0ba11751c430a2e24e))
+
+
+### Changed
+
+* clear open Sonar findings ([#47](https://github.com/funkadelic/ha-delta-m-series/issues/47)) ([80fd8e9](https://github.com/funkadelic/ha-delta-m-series/commit/80fd8e9f738768a28cca5a0890474b32437b6706))
+
+
+### Other Changes
+
+* set the Snyk Python version to 3.14 ([#49](https://github.com/funkadelic/ha-delta-m-series/issues/49)) ([85d04e6](https://github.com/funkadelic/ha-delta-m-series/commit/85d04e68fadaf79106c4c1f9f652047e3a7fdbfb))
+* show the firmware entities in the device page image ([#52](https://github.com/funkadelic/ha-delta-m-series/issues/52)) ([37d685a](https://github.com/funkadelic/ha-delta-m-series/commit/37d685af1624a3ebc746f02c557904a483a4e801))
+
 ## [0.7.1](https://github.com/funkadelic/ha-delta-m-series/compare/v0.7.0...v0.7.1) (2026-12-19)
 
 
