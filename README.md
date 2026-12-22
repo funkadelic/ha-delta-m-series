@@ -51,9 +51,9 @@ A PV string is a group of solar panels wired to one input. The number of PV volt
 
 At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. **PV power** still answers and shows 0 W.
 
-This is an M8-TL-US on its device page:
+This is an M8-TL-US on its device page, with the [firmware update check](#firmware-update-check) turned on:
 
-<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-page.png" alt="The device page. Sensors card: AC current, frequency, power and voltage, Lifetime energy, PV power, current and voltage of three PV strings, and Today's energy. Configuration card: the Pause polling switch. Diagnostic card: Error code, Last event, Status code, ZigBee PAN ID, ZigBee signal and ZigBee status" width="640"></picture>
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-page.png" alt="The device page. Sensors card: AC current, frequency, power and voltage, Lifetime energy, PV power, current and voltage of three PV strings, and Today's energy. Configuration card: the Pause polling switch. Diagnostic card: Error code, Firmware update, Firmware version, Last event, Status code, ZigBee PAN ID, ZigBee signal and ZigBee status" width="838"></picture>
 
 ### How often it updates
 
