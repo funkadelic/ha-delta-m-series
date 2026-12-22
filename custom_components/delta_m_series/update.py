@@ -52,6 +52,11 @@ class DeltaFirmwareUpdate(DeltaEntity, UpdateEntity):
 
     @property
     @override
+    def entity_picture(self) -> None:
+        return None  # the default is the brand picture, a photo of the inverter, which hides the icon
+
+    @property
+    @override
     def installed_version(self) -> str | None:
         return self.coordinator.optional.installed_firmware
 

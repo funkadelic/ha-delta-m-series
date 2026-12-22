@@ -77,6 +77,7 @@ async def test_enabled_reads_only_the_list_once_a_day(
     await poll(hass, freezer)
     assert versions(hass) == ("on", "3.2.3", "3.2.4")
     assert firmware(hass).attributes["supported_features"] == 0  # no install
+    assert "entity_picture" not in firmware(hass).attributes  # a picture would hide the icon
     assert fetched(aioclient_mock) == [("GET", FIRMWARE_LIST_URL)]
     await poll(hass, freezer, seconds=DAY)
     assert fetched(aioclient_mock) == [("GET", FIRMWARE_LIST_URL)] * 2

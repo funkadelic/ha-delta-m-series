@@ -78,6 +78,7 @@ def test_entities_without_a_device_class_have_an_icon() -> None:
     assert set(icons["sensor"]) == {d.translation_key for d in descriptions if d.device_class is None}
     switches = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]["switch"]
     assert set(icons["switch"]) == set(switches)
+    assert set(icons["update"]) == {"firmware_update"}  # its class has an icon, but the chip says firmware
 
 
 def test_every_form_field_is_described() -> None:

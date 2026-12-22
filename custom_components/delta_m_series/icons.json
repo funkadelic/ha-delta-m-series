@@ -7,6 +7,9 @@
       "zigbee_status": {"default": "mdi:zigbee"},
       "zigbee_pan_id": {"default": "mdi:identifier"}
     },
+    "update": {
+      "firmware_update": {"default": "mdi:chip"}
+    },
     "switch": {
       "pause": {"default": "mdi:play-circle-outline", "state": {"on": "mdi:pause-circle-outline"}}
     }
