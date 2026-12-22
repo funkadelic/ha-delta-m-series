@@ -51,6 +51,8 @@ A PV string is a group of solar panels wired to one input. The number of PV volt
 
 At night the inverter stops answering for the AC and PV string sensors, so they show as unavailable. **PV power** still answers and shows 0 W.
 
+**PV power** reads low, so use **AC power** for what the inverter produces. PV power is what comes in from the panels and should be slightly above AC power, because some is lost in the conversion. Over three days of hourly averages, it was about 7% below AC power on our M4-TL-US and 2% below on our M8-TL-US. AC power was within 2% of an Emporia Vue 2 energy monitor in the service panel. The inverter itself reports the low number.
+
 This is an M8-TL-US on its device page, with the [firmware update check](#firmware-update-check) turned on:
 
 <picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/device-page.png" alt="The device page. Sensors card: AC current, frequency, power and voltage, Lifetime energy, PV power, current and voltage of three PV strings, and Today's energy. Configuration card: the Pause polling switch. Diagnostic card: Error code, Firmware update, Firmware version, Last event, Status code, ZigBee PAN ID, ZigBee signal and ZigBee status" width="838"></picture>
