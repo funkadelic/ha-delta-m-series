@@ -3,6 +3,12 @@
 ## [0.8.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.7.1...v0.8.0) (2026-12-22)
 
 
+### What's new
+
+- Each inverter has a new **Firmware version** sensor, which shows the system firmware it runs.
+- Home Assistant can now tell you when newer firmware is listed for an M4-TL-US or M8-TL-US. This is off by default, because it uses the internet. To turn it on, open the inverter's device page, select the disabled **Firmware update** entity, open its settings and turn on **Enabled**.
+- The check only shows the installed and the latest version. To install an update, use the M Professional or M Tool app.
+
 ### Added
 
 * add an opt-in firmware update check ([#51](https://github.com/funkadelic/ha-delta-m-series/issues/51)) ([10359bc](https://github.com/funkadelic/ha-delta-m-series/commit/10359bc07c2e1cb8f5eb7a083b1e53c6ec1e09ec))
