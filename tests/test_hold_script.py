@@ -6,6 +6,7 @@ checks fail if the script ever writes something other than an entry of protocol.
 
 import ast
 import asyncio
+import dataclasses
 import importlib.util
 from collections import deque
 from pathlib import Path
@@ -205,7 +206,10 @@ async def test_late_reply_to_another_read_is_skipped(monkeypatch: pytest.MonkeyP
     """A reply that arrives after its own read timed out must not cost the next read its answer."""
     hold = load(monkeypatch)
     late_nak = bytes.fromhex(M4_NIGHT_REPLIES["ac_power"])
+    rows: list[tuple[str, bytes]] = []
+    monkeypatch.setattr(hold, "emit", lambda _s, _p, _key, status, _ms="", raw=b"", value="": rows.append((status, raw)))
     assert await ask(hold, "lifetime_energy", late_nak, bytes.fromhex(LIFETIME_REPLY)) == ("ACK", "59294768")
+    assert rows == [("LATE", late_nak), ("ACK", bytes.fromhex(LIFETIME_REPLY))]
 
 
 async def test_damaged_reply_is_still_logged_as_bad(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,37 +219,64 @@ async def test_damaged_reply_is_still_logged_as_bad(monkeypatch: pytest.MonkeyPa
     assert (await ask(hold, "lifetime_energy", damaged))[0] == "BAD"
 
 
-class FakeScanner:
-    """Behave like bleak's Windows scanner: stopping a stopped one asserts, and starting can fail."""
-
-    def __init__(self, hold: ModuleType, failures: int) -> None:
-        self._hold = hold
-        self._failures = failures
-        self.running = True
-        self.starts = 0
-
-    async def stop(self) -> None:
-        assert self.running
-        self.running = False
-
-    async def start(self) -> None:
-        self.starts += 1
-        if self.starts <= self._failures:
-            raise self._hold.BleakError("Bluetooth radio is not powered on")
-        self.running = True
-        self._hold.FOUND.set()
-
-
-async def test_stalled_scan_restarts_until_bluetooth_is_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A scanner stays deaf after a Bluetooth toggle, and Bluetooth can still be off at the first restart."""
+async def test_modbus_exception_answers_its_own_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A refused register must be logged as EXC, not skipped as a late reply."""
     hold = load(monkeypatch)
+    body = bytes.fromhex("01 e5 02")
+    assert await ask(hold, "pv_power", body + crc16_modbus(body).to_bytes(2, "little")) == ("EXC", "")
+
+
+async def test_read_outside_the_allowlist_is_never_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The static checks cannot see a read built at run time, so request() has to refuse it."""
+    hold = load(monkeypatch)
+    forged = dataclasses.replace(hold.READS[1], request=b"\x00")
+    got: asyncio.Queue = asyncio.Queue()
+    with pytest.raises(ValueError, match="allowlisted"):
+        await hold.request(FakeClient(got, b"sent"), FrameAssembler(), got, forged, 1, 1)
+    assert got.empty()
+
+
+@pytest.mark.parametrize("trouble", ["none", "stop hangs", "start fails", "start hangs"])
+async def test_stalled_scan_restarts(monkeypatch: pytest.MonkeyPatch, trouble: str) -> None:
+    """A deaf scanner must be replaced, whether the adapter is wedged or Bluetooth is still off."""
+    hold = load(monkeypatch)
+    scanners: list[FakeScanner] = []
+
+    class FakeScanner:
+        """Behave like bleak's Windows scanner, with the trouble on the first stop or restart."""
+
+        def __init__(self, _callback: object) -> None:
+            scanners.append(self)
+            self.number = len(scanners)
+            self.running = False
+
+        async def start(self) -> None:
+            if self.running:
+                raise hold.BleakError("Scanner already started")
+            if self.number == 2 and trouble == "start fails":
+                raise hold.BleakError("Bluetooth radio is not powered on")
+            if self.number == 2 and trouble == "start hangs":
+                await asyncio.Event().wait()
+            self.running = True
+            if self.number > 1:
+                hold.FOUND.set()
+
+        async def stop(self) -> None:
+            assert self.running
+            if self.number == 1 and trouble == "stop hangs":
+                await asyncio.Event().wait()
+            self.running = False
+
+    monkeypatch.setattr(hold, "BleakScanner", FakeScanner)
     wait_for = asyncio.wait_for
     monkeypatch.setattr(hold.asyncio, "wait_for", lambda aw, timeout: wait_for(aw, min(timeout, 0.01)))
+    scan = hold.Scan()
+    await scan.start()
     monkeypatch.setitem(hold.SEEN, "any", hold.time.monotonic() - 121)
-    scanner = FakeScanner(hold, failures=1)
-    await wait_for(hold.next_advert(scanner, 1), 5)
-    assert scanner.starts == 2
-    assert scanner.running
+    await wait_for(hold.next_advert(scan, 1), 5)
+    assert len(scanners) == (3 if trouble.startswith("start") else 2)
+    assert scanners[-1].running
+    assert scanners[0].running == (trouble == "stop hangs")
 
 
 def test_loaded_protocol_and_requests_are_logged(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
