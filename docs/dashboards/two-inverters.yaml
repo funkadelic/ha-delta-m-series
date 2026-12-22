@@ -26,7 +26,7 @@ views:
               {%- set since = (now() - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S') -%}
               {%- set recent = (state_attr('sensor.' ~ id ~ '_last_event', 'events') or []) | selectattr('time') | selectattr('time', 'ge', since) | list -%}
               {%- if err | int(0) != 0 or stat | int(0) != 0 %}
-              <ha-alert alert-type="error" title="{{ name }} reports a problem">Error code {{ err }}, status code {{ stat }}</ha-alert>
+              <ha-alert alert-type="warning" title="{{ name }} reports a code that is not 0">Error code {{ err }}, status code {{ stat }}. What the codes mean is not known.</ha-alert>
               {% endif -%}
               {%- if is_state('switch.' ~ id ~ '_pause_polling', 'off') and (pv is none or (pv.state in ['unavailable', 'unknown'] and now() - pv.last_changed > timedelta(minutes=15))) %}
               <ha-alert alert-type="warning" title="{{ name }} is not responding">No reading for more than 15 minutes</ha-alert>
@@ -50,7 +50,9 @@ views:
               {%- set ns = namespace(sum=0, count=0) -%}
               {%- for id in ids -%}
               {%- set value = states('sensor.' ~ id ~ '_' ~ key) -%}
-              {%- if is_number(value) -%}{%- set ns.sum = ns.sum + value | float -%}{%- set ns.count = ns.count + 1 -%}{%- endif -%}
+              {#- Watts and kWh are added as they are; other units are converted first. -#}
+              {%- set scale = {'Wh': 0.001, 'MWh': 1000, 'kW': 1000}.get(state_attr('sensor.' ~ id ~ '_' ~ key, 'unit_of_measurement'), 1) -%}
+              {%- if is_number(value) -%}{%- set ns.sum = ns.sum + value | float * scale -%}{%- set ns.count = ns.count + 1 -%}{%- endif -%}
               {%- endfor -%}
               {%- if ns.count == 0 -%}no reading{%- else -%}{{ ('{:,.' ~ digits ~ 'f}').format(ns.sum) }} {{ unit }}{{ ' (one inverter has no reading)' if ns.count < ids | count }}{%- endif -%}
               {%- endmacro -%}

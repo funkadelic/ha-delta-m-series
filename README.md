@@ -177,7 +177,7 @@ If another meter in Home Assistant already measures the same solar production, a
 
 ## Ready-made dashboard
 
-There are two dashboards you can copy, one for [a single inverter](docs/dashboards/one-inverter.yaml) and one for [two inverters](docs/dashboards/two-inverters.yaml). Both use only cards that come with Home Assistant. They have four tabs: Overview, Details, Grid and Event log. A notice appears at the top of the Overview when an inverter reports a problem, stops responding or has logged an event in the last 14 days.
+There are two dashboards you can copy, one for [a single inverter](docs/dashboards/one-inverter.yaml) and one for [two inverters](docs/dashboards/two-inverters.yaml). Both use only cards that come with Home Assistant. They have four tabs: Overview, Details, Grid and Event log. A notice appears at the top of the Overview when an inverter reports an error or status code other than 0, stops responding or has logged an event in the last 14 days.
 
 1. Copy the file into a text editor and replace the example names, such as `m4_tl_us_7890`, with the ones in your own entity IDs. The comments at the top of the file list what to change.
 2. In Home Assistant, go to **Settings > Dashboards**, add a new dashboard from scratch and open it.

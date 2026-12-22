@@ -25,7 +25,7 @@ views:
               {%- set since = (now() - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S') -%}
               {%- set recent = (state_attr('sensor.m4_tl_us_7890_last_event', 'events') or []) | selectattr('time') | selectattr('time', 'ge', since) | list -%}
               {%- if err | int(0) != 0 or stat | int(0) != 0 %}
-              <ha-alert alert-type="error" title="The inverter reports a problem">Error code {{ err }}, status code {{ stat }}</ha-alert>
+              <ha-alert alert-type="warning" title="The inverter reports a code that is not 0">Error code {{ err }}, status code {{ stat }}. What the codes mean is not known.</ha-alert>
               {% endif -%}
               {%- if is_state('switch.m4_tl_us_7890_pause_polling', 'off') and (pv is none or (pv.state in ['unavailable', 'unknown'] and now() - pv.last_changed > timedelta(minutes=15))) %}
               <ha-alert alert-type="warning" title="The inverter is not responding">No reading for more than 15 minutes</ha-alert>
