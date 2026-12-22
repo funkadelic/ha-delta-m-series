@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_MODEL, MODEL_KEYS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
-from .descriptions import DESCRIPTIONS, LAST_EVENT, ZIGBEE_DESCRIPTIONS, ReadingDescription, ZigbeeDescription
+from .descriptions import DESCRIPTIONS, FIRMWARE_VERSION, LAST_EVENT, ZIGBEE_DESCRIPTIONS, ReadingDescription, ZigbeeDescription
 from .entity import DeltaEntity
 from .gaps import Gap
 
@@ -29,7 +29,7 @@ async def async_setup_entry(
         for description in DESCRIPTIONS
         if description.key in keys
     )
-    async_add_entities([LastEventSensor(entry.runtime_data, LAST_EVENT)])
+    async_add_entities([LastEventSensor(entry.runtime_data, LAST_EVENT), FirmwareSensor(entry.runtime_data, FIRMWARE_VERSION)])
     async_add_entities(ZigbeeSensor(entry.runtime_data, description) for description in ZIGBEE_DESCRIPTIONS)
 
 
@@ -172,6 +172,20 @@ class LastEventSensor(DeltaSensor):
     @override
     def available(self) -> bool:
         return self.coordinator.optional.events is not None  # the last log read stays true through failed polls
+
+
+class FirmwareSensor(DeltaSensor):
+    """The installed system firmware version."""
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        return self.coordinator.optional.installed_firmware
+
+    @property
+    @override
+    def available(self) -> bool:
+        return self.native_value is not None  # stays true through failed polls and pauses
 
 
 class ZigbeeSensor(DeltaSensor):

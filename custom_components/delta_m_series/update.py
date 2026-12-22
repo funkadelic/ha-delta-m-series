@@ -7,11 +7,10 @@ from typing import Final, override
 import aiohttp
 from homeassistant.components.update import UpdateDeviceClass, UpdateEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_MODEL, DOMAIN, FIRMWARE_LIST_MAX_BYTES, FIRMWARE_LIST_TIMEOUT_SECONDS, FIRMWARE_LIST_URL, UNTESTED_MODELS
+from .const import CONF_MODEL, FIRMWARE_LIST_MAX_BYTES, FIRMWARE_LIST_TIMEOUT_SECONDS, FIRMWARE_LIST_URL, UNTESTED_MODELS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 from .entity import DeltaEntity
 from .firmware import newest_listed
@@ -34,6 +33,7 @@ async def async_setup_entry(
 class DeltaFirmwareUpdate(DeltaEntity, UpdateEntity):
     """Installed and newest listed firmware; disabled until the user opts in, because it uses the internet."""
 
+    _attr_translation_key = "firmware_update"
     _attr_device_class = UpdateDeviceClass.FIRMWARE
     _attr_entity_registry_enabled_default = False
 
@@ -53,10 +53,7 @@ class DeltaFirmwareUpdate(DeltaEntity, UpdateEntity):
     @property
     @override
     def installed_version(self) -> str | None:
-        """The system version from the device page, which outlives restarts and nights."""
-        entry_id = self.coordinator.config_entry.entry_id
-        device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self.coordinator.client.serial), entry_id)
-        return device.sw_version.partition(" ")[0] if device is not None and device.sw_version else None
+        return self.coordinator.optional.installed_firmware
 
     @override
     async def async_added_to_hass(self) -> None:

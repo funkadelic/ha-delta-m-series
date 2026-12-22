@@ -36,12 +36,16 @@
       "status_code": {"name": "Status code"},
       "error_code": {"name": "Error code"},
       "last_event": {"name": "Last event"},
+      "firmware_version": {"name": "Firmware version"},
       "zigbee_status": {"name": "ZigBee status", "state": {"connected": "Connected"}},
       "zigbee_signal": {"name": "ZigBee signal"},
       "zigbee_pan_id": {"name": "ZigBee PAN ID"}
     },
     "switch": {
       "pause": {"name": "Pause polling"}
+    },
+    "update": {
+      "firmware_update": {"name": "Firmware update"}
     }
   },
   "exceptions": {

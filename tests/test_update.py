@@ -15,7 +15,7 @@ from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_LIST_MAX_BYT
 from custom_components.delta_m_series.firmware import newest_listed
 
 from .captured import SERIAL
-from .conftest import FakeInverter, poll, set_pause, setup_entry
+from .conftest import FakeInverter, poll, set_pause, setup_entry, state_of
 
 DAY = 24 * 3600 + 1
 # File names as served on 2026-12-22, out of order so the newest is not simply the last.
@@ -90,6 +90,7 @@ async def test_no_update_when_the_newest_is_installed(
     await setup_entry(hass)
     await poll(hass, freezer)
     assert versions(hass) == ("off", "3.2.3", "3.2.3")
+    assert firmware(hass).name.endswith("Firmware update")
     await set_pause(hass, True)
     assert versions(hass) == ("off", "3.2.3", "3.2.3")  # known without the inverter
 
@@ -134,6 +135,25 @@ async def test_unknown_until_the_inverter_gave_its_version(
     enable(hass)
     await setup_entry(hass)
     assert versions(hass) == ("unknown", None, "3.2.4")
+
+
+async def test_the_version_sensor_needs_no_opt_in(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await setup_entry(hass)
+    await poll(hass, freezer)
+    assert state_of(hass, "firmware_version").state == "3.2.3"
+    await set_pause(hass, True)
+    assert state_of(hass, "firmware_version").state == "3.2.3"
+    assert fetched(aioclient_mock) == []
+
+
+async def test_the_version_sensor_is_unavailable_until_the_version_is_read(
+    hass: HomeAssistant, fake_inverter: FakeInverter
+) -> None:
+    fake_inverter.errors["firmware_system"] = TimeoutError("slow")
+    await setup_entry(hass)
+    assert state_of(hass, "firmware_version").state == "unavailable"
 
 
 async def test_an_untested_model_gets_no_check(hass: HomeAssistant, fake_inverter: FakeInverter) -> None:
