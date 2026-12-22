@@ -8,6 +8,7 @@ import ast
 import asyncio
 import dataclasses
 import importlib.util
+import inspect
 from collections import deque
 from pathlib import Path
 from types import ModuleType
@@ -231,8 +232,9 @@ async def test_read_outside_the_allowlist_is_never_sent(monkeypatch: pytest.Monk
     hold = load(monkeypatch)
     forged = dataclasses.replace(hold.READS[1], request=b"\x00")
     got: asyncio.Queue = asyncio.Queue()
+    client, asm = FakeClient(got, b"sent"), FrameAssembler()
     with pytest.raises(ValueError, match="allowlisted"):
-        await hold.request(FakeClient(got, b"sent"), FrameAssembler(), got, forged, 1, 1)
+        await hold.request(client, asm, got, forged, 1, 1)
     assert got.empty()
 
 
@@ -279,11 +281,35 @@ async def test_stalled_scan_restarts(monkeypatch: pytest.MonkeyPatch, trouble: s
     assert scanners[0].running == (trouble == "stop hangs")
 
 
+async def test_working_scan_is_not_restarted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Waiting for the inverter while other devices are heard is normal, and a restart would miss adverts."""
+    hold = load(monkeypatch)
+    restarts: list[int] = []
+    waits: list[int] = []
+
+    class FakeScan:
+        async def restart(self) -> None:
+            restarts.append(1)
+
+    async def fake_wait_for(aw, **_kwargs: object) -> None:
+        aw.close()
+        waits.append(1)
+        if len(waits) == 2:
+            hold.FOUND.set()
+        raise TimeoutError
+
+    monkeypatch.setattr(hold.asyncio, "wait_for", fake_wait_for)
+    monkeypatch.setitem(hold.SEEN, "any", hold.time.monotonic())
+    await hold.next_advert(FakeScan(), 1)
+    assert len(waits) == 2
+    assert not restarts
+
+
 def test_loaded_protocol_and_requests_are_logged(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """A stale protocol.py beside the script on Windows must be visible in the log."""
     hold = load(monkeypatch)
     hold.log_requests()
     out = capsys.readouterr().out
-    assert "protocol.py" in out
+    assert f"protocol: {inspect.getfile(hold.parse_reply)}\n" in out
     for read in (hold.READS[0], *hold.PROBES):
         assert f"{read.key}: {read.request.hex(' ')}" in out
