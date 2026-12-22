@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_MODEL, DOMAIN, FIRMWARE_LIST_TIMEOUT_SECONDS, FIRMWARE_LIST_URL, UNTESTED_MODELS
+from .const import CONF_MODEL, DOMAIN, FIRMWARE_LIST_MAX_BYTES, FIRMWARE_LIST_TIMEOUT_SECONDS, FIRMWARE_LIST_URL, UNTESTED_MODELS
 from .coordinator import DeltaConfigEntry, DeltaCoordinator
 from .entity import DeltaEntity
 from .firmware import newest_listed
@@ -75,11 +75,16 @@ class DeltaFirmwareUpdate(DeltaEntity, UpdateEntity):
                 FIRMWARE_LIST_URL, timeout=timeout, allow_redirects=False
             ) as response:
                 response.raise_for_status()
-                listing = await response.text(encoding="utf-8", errors="replace")
+                listing = bytearray()
+                async for chunk in response.content.iter_chunked(4096):  # counted after decompression
+                    listing += chunk
+                    if len(listing) > FIRMWARE_LIST_MAX_BYTES:
+                        _LOGGER.info("Delta's firmware list is larger than expected, so it was not read")
+                        return
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.info("Could not read Delta's firmware list: %s", str(err) or type(err).__name__)
             return
-        if (newest := newest_listed(listing)) is None:
+        if (newest := newest_listed(listing.decode(errors="replace"))) is None:
             _LOGGER.info("Delta's firmware list names no version this integration can read")
             return
         self._attr_latest_version = newest

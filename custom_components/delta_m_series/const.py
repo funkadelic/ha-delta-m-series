@@ -39,6 +39,7 @@ FIRMWARE_PLACEHOLDER_POLLS: Final = 3  # polls with AC power answering before a 
 # The list M Professional 1.4.57 reads for its update check, without a login (captured 2026-12-22). Never fetch a file from it.
 FIRMWARE_LIST_URL: Final = "http://testiot.vidagrid.com/upload/list/"
 FIRMWARE_LIST_TIMEOUT_SECONDS: Final = 10
+FIRMWARE_LIST_MAX_BYTES: Final = 64 * 1024  # the captured list was 924 bytes; it comes unencrypted, so a reply could be anything
 
 # Read in this order after the serial read.
 POLL_KEYS: Final = ("lifetime_energy", "today_energy", "ac_power", "ac_voltage", "ac_current", "ac_frequency")

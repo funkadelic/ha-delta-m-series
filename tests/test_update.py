@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_LIST_URL
+from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_LIST_MAX_BYTES, FIRMWARE_LIST_URL
 from custom_components.delta_m_series.firmware import newest_listed
 
 from .captured import SERIAL
@@ -101,6 +101,7 @@ async def test_no_update_when_the_newest_is_installed(
         ({"exc": TimeoutError()}, "Could not read Delta's firmware list: TimeoutError"),
         ({"status": 404}, "Could not read Delta's firmware list: "),
         ({"text": "<html>moved</html>"}, "names no version"),
+        ({"text": page(FILES[0].replace("03.02.04", "09.00.00")) + " " * FIRMWARE_LIST_MAX_BYTES}, "larger than expected"),
     ],
 )
 async def test_a_failed_check_keeps_the_last_version(
