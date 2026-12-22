@@ -99,7 +99,7 @@ Home Assistant can tell you when Delta lists newer firmware for an M4-TL-US or M
 
 To turn it on, open the inverter's device page, select the disabled **Firmware** entity, open its settings and turn on **Enabled**. Do this for each inverter you want checked. To stop the check, disable the entity again.
 
-- Once a day, and when Home Assistant starts, it reads the list of firmware files that the M Professional app uses. It sends nothing about your inverter, but the server sees your IP address, as with any website.
+- Once a day, and when Home Assistant starts, it makes one web request to Delta's server for the list of firmware files that the M Professional app uses. It sends nothing about your inverter, but the server sees your IP address, as with any website.
 - It only shows the installed and the latest version. It never downloads or installs firmware; use the M Professional or M Tool app for that.
 - The list doesn't say which models a version is for, so check in the app before you update.
 - The connection to Delta's server is not encrypted, and Delta doesn't document the list. If it goes away, the entity keeps the last version it saw, or shows as unknown after a restart.
