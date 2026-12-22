@@ -175,6 +175,29 @@ There is nothing to enter. Home Assistant reads the model and serial number from
 
 If another meter in Home Assistant already measures the same solar production, add only one of them. With both, the dashboard counts your production twice.
 
+## Ready-made dashboard
+
+There are two dashboards you can copy, one for [a single inverter](docs/dashboards/one-inverter.yaml) and one for [two inverters](docs/dashboards/two-inverters.yaml). Both use only cards that come with Home Assistant. They have four tabs: Overview, Details, Grid and Event log. A notice appears at the top of the Overview when an inverter reports an error or status code other than 0, stops responding or has logged an event in the last 14 days.
+
+1. Copy the file into a text editor and replace the example names, such as `m4_tl_us_7890`, with the ones in your own entity IDs. The comments at the top of the file list what to change.
+2. In Home Assistant, go to **Settings > Dashboards**, add a new dashboard from scratch and open it.
+3. Select the pencil to edit it, then choose **Raw configuration editor** from the three-dot menu.
+4. Replace everything there with your edited text and save.
+
+With one inverter, the Overview shows its production, and Details shows each PV string:
+
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/dashboard-one-overview.png" alt="Overview tab for one inverter: a notice about a logged event, power now, energy today and lifetime energy, energy per day for the last 7 days, and AC power and energy per hour for one day." width="838"></picture>
+
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/dashboard-one-details.png" alt="Details tab for one inverter: PV power and AC power, voltage and current of three PV strings, and the status code, error code and ZigBee tiles." width="838"></picture>
+
+With two, the Overview adds combined totals, each inverter's share of the power and stacked charts:
+
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/dashboard-two-overview.png" alt="Overview tab for two inverters: combined power and energy, the share of each inverter, the numbers of each inverter, and stacked charts of AC power, energy per hour and energy per day." width="838"></picture>
+
+The Grid tab puts both inverters on the same charts. If both lines move together, look at the grid or the wiring they share. If only one moves, look at that inverter:
+
+<picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/docs/images/dashboard-two-grid.png" alt="Grid tab for two inverters: AC voltage, AC frequency and AC current, each with both inverters on one chart and a note on what is normal and what to look for." width="838"></picture>
+
 ## Automation examples
 
 To use one, go to **Settings > Automations & scenes**, create a new automation, choose **Edit in YAML** from the three-dot menu and paste it in. Replace the entity ID with the one from your own inverter. Both show their message in Home Assistant's notifications; to get it on your phone, swap the action for your phone's notify action.

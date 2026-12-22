@@ -1,0 +1,303 @@
+# Dashboard for one Delta M-series inverter. It uses only built-in cards.
+# 1. Replace every m4_tl_us_7890 with the matching part of your own entity IDs.
+# 2. If your inverter has a third PV string, uncomment the two PV3 entries.
+views:
+  - title: Overview
+    path: overview
+    icon: mdi:solar-power
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          # Shows only when there is something to report.
+          - type: markdown
+            text_only: true
+            show_empty: false
+            grid_options:
+              columns: full
+            content: |-
+              {%- set days = 14 -%}
+              {%- set err = states('sensor.m4_tl_us_7890_error_code') -%}
+              {%- set stat = states('sensor.m4_tl_us_7890_status_code') -%}
+              {%- set pv = states['sensor.m4_tl_us_7890_pv_power'] -%}
+              {%- set since = (now() - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S') -%}
+              {%- set recent = (state_attr('sensor.m4_tl_us_7890_last_event', 'events') or []) | selectattr('time') | selectattr('time', 'ge', since) | list -%}
+              {%- if err | int(0) != 0 or stat | int(0) != 0 %}
+              <ha-alert alert-type="warning" title="The inverter reports a code that is not 0">Error code {{ err }}, status code {{ stat }}. What the codes mean is not known.</ha-alert>
+              {% endif -%}
+              {%- if is_state('switch.m4_tl_us_7890_pause_polling', 'off') and (pv is none or (pv.state in ['unavailable', 'unknown'] and now() - pv.last_changed > timedelta(minutes=15))) %}
+              <ha-alert alert-type="warning" title="The inverter is not responding">No reading for more than 15 minutes</ha-alert>
+              {% endif -%}
+              {%- if recent %}
+              <ha-alert alert-type="info" title="{{ recent | count }} event{{ 's' if recent | count > 1 }} in the last {{ days }} days">Latest: {{ (recent[0].event or recent[0].raw) | e }} ({{ recent[0].change or 'unknown' }}), {{ recent[0].time | replace('T', ' ') }}. See the Event log tab.</ha-alert>
+              {% endif -%}
+      - type: grid
+        cards:
+          - type: heading
+            heading: Inverter
+            icon: mdi:solar-panel
+          - type: sensor
+            entity: sensor.m4_tl_us_7890_ac_power
+            name: Power now
+            grid_options:
+              columns: full
+          - type: tile
+            entity: sensor.m4_tl_us_7890_today_s_energy
+            name: Today's energy
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.m4_tl_us_7890_lifetime_energy
+            name: Lifetime energy
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: switch.m4_tl_us_7890_pause_polling
+            name: Pause polling
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: heading
+            heading: This week
+            icon: mdi:calendar-week
+          - type: statistics-graph
+            title: Energy per day, last 7 days
+            chart_type: bar
+            period: day
+            days_to_show: 6 # plus today
+            stat_types:
+              - change
+            entities:
+              - entity: sensor.m4_tl_us_7890_lifetime_energy
+                name: Energy
+            grid_options:
+              columns: full
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Production
+            icon: mdi:chart-line
+          - type: energy-date-selection
+            disable_compare: true
+            grid_options:
+              columns: full
+          - type: statistics-graph
+            title: AC power
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_ac_power
+                name: AC power
+            grid_options:
+              columns: full
+          - type: statistics-graph
+            title: Energy per hour
+            chart_type: bar
+            period: hour
+            stat_types:
+              - change
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_lifetime_energy
+                name: Energy
+            grid_options:
+              columns: full
+
+  - title: Details
+    path: details
+    icon: mdi:chart-multiple
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: energy-date-selection
+            disable_compare: true
+            grid_options:
+              columns: full
+          - type: statistics-graph
+            title: PV power and AC power
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_pv_power
+                name: PV power
+              - entity: sensor.m4_tl_us_7890_ac_power
+                name: AC power
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: statistics-graph
+            title: PV string voltage
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_pv1_voltage
+                name: PV1
+              - entity: sensor.m4_tl_us_7890_pv2_voltage
+                name: PV2
+              # - entity: sensor.m4_tl_us_7890_pv3_voltage
+              #   name: PV3
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: statistics-graph
+            title: PV string current
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_pv1_current
+                name: PV1
+              - entity: sensor.m4_tl_us_7890_pv2_current
+                name: PV2
+              # - entity: sensor.m4_tl_us_7890_pv3_current
+              #   name: PV3
+            grid_options:
+              columns: full
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Diagnostics
+            heading_style: subtitle
+          - type: tile
+            entity: sensor.m4_tl_us_7890_status_code
+            name: Status code
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.m4_tl_us_7890_error_code
+            name: Error code
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.m4_tl_us_7890_zigbee_status
+            name: ZigBee status
+            grid_options:
+              columns: 6
+          - type: tile
+            entity: sensor.m4_tl_us_7890_zigbee_signal
+            name: ZigBee signal
+            grid_options:
+              columns: 6
+
+  - title: Grid
+    path: grid
+    icon: mdi:transmission-tower
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: energy-date-selection
+            disable_compare: true
+            grid_options:
+              columns: full
+      - type: grid
+        cards:
+          - type: statistics-graph
+            title: AC voltage
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_ac_voltage
+                name: AC voltage
+            grid_options:
+              columns: full
+          - type: markdown
+            text_only: true
+            grid_options:
+              columns: full
+            content: |-
+              **Normal on a 240 V connection:** about 228 to 252 V, often a little higher when the inverter is producing a lot.
+
+              **Look for:** long stretches above 252 V, since the inverter shuts off if the voltage gets too high.
+      - type: grid
+        cards:
+          - type: statistics-graph
+            title: AC frequency
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_ac_frequency
+                name: AC frequency
+            grid_options:
+              columns: full
+          - type: markdown
+            text_only: true
+            grid_options:
+              columns: full
+            content: |-
+              **Normal:** very close to 60 Hz.
+
+              **Look for:** a dip or spike, which usually comes from the utility or a switch to backup power.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: statistics-graph
+            title: AC current
+            chart_type: line
+            period: 5minute
+            stat_types:
+              - mean
+            energy_date_selection: true
+            entities:
+              - entity: sensor.m4_tl_us_7890_ac_current
+                name: AC current
+            grid_options:
+              columns: full
+          - type: markdown
+            text_only: true
+            grid_options:
+              columns: full
+            content: |-
+              **Normal:** rises and falls with the sun.
+
+              **Look for:** a sudden drop to zero in daylight, which means the inverter stopped producing. A flat top on a sunny day means it has reached its maximum output.
+
+  - title: Event log
+    path: event-log
+    icon: mdi:format-list-bulleted
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        column_span: 4
+        cards:
+          - type: markdown
+            title: Inverter events
+            grid_options:
+              columns: full
+            content: |-
+              <table width="100%">
+              <tr><th align="left">Time</th><th align="left">Event</th><th align="left">Change</th></tr>
+              {%- for e in state_attr('sensor.m4_tl_us_7890_last_event', 'events') or [] %}
+              <tr><td>{{ (e.time or 'unknown') | replace('T', ' ') | e }}</td><td>{{ (e.event or e.raw) | e }}</td><td>{{ (e.change or 'unknown') | e }}</td></tr>
+              {%- endfor %}
+              </table>
