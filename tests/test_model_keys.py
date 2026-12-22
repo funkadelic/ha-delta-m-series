@@ -76,9 +76,9 @@ def test_entities_without_a_device_class_have_an_icon() -> None:
     icons = json.loads((PACKAGE / "icons.json").read_text(encoding="utf-8"))["entity"]
     descriptions = (*DESCRIPTIONS, LAST_EVENT, FIRMWARE_VERSION, *ZIGBEE_DESCRIPTIONS)
     assert set(icons["sensor"]) == {d.translation_key for d in descriptions if d.device_class is None}
-    switches = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]["switch"]
-    assert set(icons["switch"]) == set(switches)
-    assert set(icons["update"]) == {"firmware_update"}  # its class has an icon, but the chip says firmware
+    names = json.loads(TRANSLATIONS.read_text(encoding="utf-8"))["entity"]
+    assert set(icons["switch"]) == set(names["switch"])
+    assert set(icons["update"]) == set(names["update"])  # its class has an icon, but the chip says firmware
 
 
 def test_every_form_field_is_described() -> None:

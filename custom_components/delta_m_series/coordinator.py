@@ -177,10 +177,11 @@ class DeltaCoordinator(DataUpdateCoordinator[InverterData]):
             )
 
     async def _read_optional(self, awake: bool) -> None:
-        events, zigbee = self.optional.events, self.optional.zigbee
+        events, zigbee, firmware = self.optional.events, self.optional.zigbee, self.optional.installed_firmware
         await self.optional.async_poll(awake=awake)
-        # Each read stores a new object. With nothing read, the poll's own update is enough.
-        if self.optional.events is not events or self.optional.zigbee is not zigbee:
+        # Each log or ZigBee read stores a new object. With nothing new, the poll's own update is enough.
+        new = self.optional.events is not events or self.optional.zigbee is not zigbee
+        if new or self.optional.installed_firmware != firmware:
             self.async_update_listeners()
 
     def _start_fill(self) -> None:

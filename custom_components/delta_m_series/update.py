@@ -1,4 +1,4 @@
-"""Shows when Delta lists newer inverter firmware; it can't install anything."""
+"""Shows when the app's firmware list has a newer version; it can't install anything."""
 
 import logging
 from datetime import timedelta
@@ -81,12 +81,12 @@ class DeltaFirmwareUpdate(DeltaEntity, UpdateEntity):
                 async for chunk in response.content.iter_chunked(4096):  # counted after decompression
                     listing += chunk
                     if len(listing) > FIRMWARE_LIST_MAX_BYTES:
-                        _LOGGER.info("Delta's firmware list is larger than expected, so it was not read")
+                        _LOGGER.info("The firmware list is larger than expected, so it was not read")
                         return
         except (aiohttp.ClientError, TimeoutError) as err:
-            _LOGGER.info("Could not read Delta's firmware list: %s", str(err) or type(err).__name__)
+            _LOGGER.info("Could not read the firmware list: %s", str(err) or type(err).__name__)
             return
         if (newest := newest_listed(listing.decode(errors="replace"))) is None:
-            _LOGGER.info("Delta's firmware list names no version this integration can read")
+            _LOGGER.info("The firmware list names no version this integration can read")
             return
         self._attr_latest_version = newest

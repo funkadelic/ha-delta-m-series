@@ -77,6 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> Non
     hass.config_entries.async_update_entry(entry, unique_id=client.serial)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.optional.publish_firmware()  # the first read can end before the device exists
+    coordinator.async_update_listeners()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: DeltaConfigEntry) -> None:

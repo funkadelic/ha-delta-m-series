@@ -1,7 +1,8 @@
-"""The firmware update check: silent until the user enables it, then one read of Delta's list a day."""
+"""The firmware update check: silent until the user enables it, then one read of the firmware list a day."""
 
 import logging
 from typing import Any
+from unittest.mock import patch
 
 import aiohttp
 import pytest
@@ -12,9 +13,10 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.delta_m_series.const import DOMAIN, FIRMWARE_LIST_MAX_BYTES, FIRMWARE_LIST_URL
+from custom_components.delta_m_series.coordinator import DeltaCoordinator
 from custom_components.delta_m_series.firmware import newest_listed
 
-from .captured import SERIAL
+from .captured import SERIAL, ack_frame
 from .conftest import FakeInverter, poll, set_pause, setup_entry, state_of
 
 DAY = 24 * 3600 + 1
@@ -99,9 +101,9 @@ async def test_no_update_when_the_newest_is_installed(
 @pytest.mark.parametrize(
     ("answer", "reason"),
     [
-        ({"exc": aiohttp.ClientError("boom")}, "Could not read Delta's firmware list: boom"),
-        ({"exc": TimeoutError()}, "Could not read Delta's firmware list: TimeoutError"),
-        ({"status": 404}, "Could not read Delta's firmware list: "),
+        ({"exc": aiohttp.ClientError("boom")}, "Could not read the firmware list: boom"),
+        ({"exc": TimeoutError()}, "Could not read the firmware list: TimeoutError"),
+        ({"status": 404}, "Could not read the firmware list: "),
         ({"text": "<html>moved</html>"}, "names no version"),
         ({"text": page(FILES[0].replace("03.02.04", "09.00.00")) + " " * FIRMWARE_LIST_MAX_BYTES}, "larger than expected"),
     ],
@@ -149,6 +151,34 @@ async def test_the_version_sensor_needs_no_opt_in(
     assert fetched(aioclient_mock) == []
 
 
+async def test_a_new_version_shows_with_the_poll_that_read_it(
+    hass: HomeAssistant, fake_inverter: FakeInverter, freezer: FrozenDateTimeFactory
+) -> None:
+    """At night the next poll can be half an hour away."""
+    await setup_entry(hass)
+    await poll(hass, freezer)
+    fake_inverter.replies["firmware_system"] = ack_frame("firmware_system", bytes((3, 2, 4)))
+    fake_inverter.drop()
+    await poll(hass, freezer)
+    assert state_of(hass, "firmware_version").state == "3.2.4"
+
+
+async def test_a_version_read_before_the_device_exists_shows_after_setup(
+    hass: HomeAssistant, fake_inverter: FakeInverter
+) -> None:
+    """The sensor of a new inverter must not wait for the next poll."""
+    refresh = DeltaCoordinator.async_config_entry_first_refresh
+
+    async def refresh_and_read_all(coordinator: DeltaCoordinator) -> None:
+        await refresh(coordinator)
+        assert coordinator._extras is not None
+        await coordinator._extras
+
+    with patch.object(DeltaCoordinator, "async_config_entry_first_refresh", refresh_and_read_all):
+        await setup_entry(hass)
+    assert state_of(hass, "firmware_version").state == "3.2.3"
+
+
 async def test_the_version_sensor_is_unavailable_until_the_version_is_read(
     hass: HomeAssistant, fake_inverter: FakeInverter
 ) -> None:
@@ -169,6 +199,15 @@ async def test_an_untested_model_gets_no_check(hass: HomeAssistant, fake_inverte
     [
         (FILES, "3.2.4"),
         (("MARIO_SYS_03.02.04_PWR_01.06.03_ENS_01.06.01.bin", "MARIO_SYS_03.10.00_PWR_01.06.03_ENS_01.06.01.bin"), "3.10.0"),
+        (
+            (
+                "MARIO_SYS_03.02.04_PWR_01.06.03_ENS_01.06.01.bin",
+                "MARIO_SYS_09.00.00_PWR_01.06.03_ENS_01.06.01.bin.bak",
+                "OLD_MARIO_SYS_09.00.01_PWR_01.06.03_ENS_01.06.01.bin",
+                "MARIO_SYS_09.00.02_PWR_........_ENS_01.06.01.bin",
+            ),
+            "3.2.4",
+        ),
         (("OTHER_SYS_09.00.00_PWR_01.06.03_ENS_01.06.01.bin", "MARIO_SYS_9.0.0.bin"), None),
         ((), None),
     ],
