@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.1](https://github.com/funkadelic/ha-delta-m-series/compare/v0.8.0...v0.8.1) (2026-12-25)
+
+
+### Other Changes
+
+* add ready-made dashboards for one and two inverters ([#55](https://github.com/funkadelic/ha-delta-m-series/issues/55)) ([d290e55](https://github.com/funkadelic/ha-delta-m-series/commit/d290e5539bfc3f663be1203b5d762761d23edbdf))
+* bump googleapis/release-please-action ([#58](https://github.com/funkadelic/ha-delta-m-series/issues/58)) ([10653f9](https://github.com/funkadelic/ha-delta-m-series/commit/10653f9e0e4ca4ae9ed9d6a7b24ecfafdbea25b5))
+* note that PV power reads low ([#53](https://github.com/funkadelic/ha-delta-m-series/issues/53)) ([a25e2fe](https://github.com/funkadelic/ha-delta-m-series/commit/a25e2fe71202c84d31ddfedc87341ef502dcaa06))
+
 ## [0.8.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.7.1...v0.8.0) (2026-12-22)
 
 
