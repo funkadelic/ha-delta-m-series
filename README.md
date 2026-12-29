@@ -9,7 +9,7 @@
 
 A Home Assistant integration for Delta M-series solar inverters (tested on the M4-TL-US and M8-TL-US, with [other models](#supported-inverters) set up as untested). It reads live production data from the inverter over Bluetooth, through a Bluetooth adapter on Home Assistant or an ESPHome Bluetooth proxy. You can add each inverter to the Energy dashboard as a solar production source.
 
-The integration only reads. It never sends a write command to the inverter. It needs no cloud account and no wiring, and it contacts nothing on the internet unless you turn on the [firmware update check](#firmware-update-check).
+The integration reads data and has no controls for changing the inverter's settings. It needs no cloud account and no wiring, and it contacts nothing on the internet unless you turn on the [firmware update check](#firmware-update-check).
 
 [![Open your Home Assistant instance and open Delta M-Series in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=funkadelic&repository=ha-delta-m-series&category=integration)
 
@@ -67,6 +67,8 @@ This is an M8-TL-US on its device page, with the [firmware update check](#firmwa
 ### Outages
 
 The inverter keeps producing while Home Assistant can't reach it, for example during a pause or a restart, and it stores its own power curve. Once the connection is back, the integration reads that curve and fills the missing hours of **Lifetime energy** and **AC power** in Home Assistant's long-term statistics. The Energy dashboard then shows the production in the hours it happened, not all at once.
+
+To read the curve, the integration first sends the inverter the range of samples to return. None of its other requests send a value. The M Professional app sends the same range requests, and tests on the M4-TL-US and M8-TL-US found no changed settings.
 
 - It covers outages of 10 minutes to 16 hours. Longer ones stay as they are.
 - If an outage can't be filled, because it was too long, the numbers don't match or writing them keeps failing, Home Assistant shows an issue under **Settings > Repairs** with the time of the outage. A pause of more than 16 hours counts too. **Lifetime energy** is still right, but the missed production then shows in the hour the connection came back.
@@ -261,7 +263,7 @@ Updates arrive through the Marketplace. Home Assistant shows an update for Delta
 
 To remove an inverter, go to **Settings > Devices & services > Delta M-Series**, open the three-dot menu of that inverter and select **Delete**. To remove the integration itself, delete every inverter first, then uninstall Delta M-Series in the Marketplace.
 
-Removing it changes nothing on the inverter. The integration never writes to it.
+Removing it changes nothing on the inverter.
 
 ## Troubleshooting
 
