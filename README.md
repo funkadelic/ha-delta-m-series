@@ -68,7 +68,7 @@ This is an M8-TL-US on its device page, with the [firmware update check](#firmwa
 
 The inverter keeps producing while Home Assistant can't reach it, for example during a pause or a restart, and it stores its own power curve. Once the connection is back, the integration reads that curve and fills the missing hours of **Lifetime energy** and **AC power** in Home Assistant's long-term statistics. The Energy dashboard then shows the production in the hours it happened, not all at once.
 
-To read the curve, the integration first tells the inverter which samples to return. This is the only time it sends the inverter a value. These are the same requests the M Professional app sends, and no settings changed when they were tested on the M4-TL-US and M8-TL-US.
+To read the curve, the integration first sends the inverter the range of samples to return. None of its other requests send a value. The M Professional app sends the same range requests, and tests on the M4-TL-US and M8-TL-US found no changed settings.
 
 - It covers outages of 10 minutes to 16 hours. Longer ones stay as they are.
 - If an outage can't be filled, because it was too long, the numbers don't match or writing them keeps failing, Home Assistant shows an issue under **Settings > Repairs** with the time of the outage. A pause of more than 16 hours counts too. **Lifetime energy** is still right, but the missed production then shows in the hour the connection came back.
