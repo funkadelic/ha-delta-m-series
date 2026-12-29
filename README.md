@@ -150,9 +150,8 @@ The easiest way to add the integration is the **Open your Home Assistant instanc
 
 To add it by hand instead:
 
-1. Go to **Settings > Marketplace**, select **Add from link**, enter `https://github.com/funkadelic/ha-delta-m-series` and select **Add**. Adding a repository this way needs a GitHub account; if GitHub is not connected yet, the Marketplace asks you to connect it.
-2. Open **Delta M-Series** and select **Install**. Restart Home Assistant if it asks you to.
-3. Continue with [Set up](#set-up).
+1. Go to **Settings > Marketplace**, search for **Delta M-Series** and select **Install**. Restart Home Assistant if it asks you to.
+2. Continue with [Set up](#set-up).
 
 ## Set up
 
