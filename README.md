@@ -4,6 +4,7 @@
 [![Codecov](https://img.shields.io/codecov/c/github/funkadelic/ha-delta-m-series?logo=codecov)](https://codecov.io/gh/funkadelic/ha-delta-m-series)
 [![Release](https://img.shields.io/github/release/funkadelic/ha-delta-m-series.svg)](https://github.com/funkadelic/ha-delta-m-series/releases)
 [![License](https://img.shields.io/github/license/funkadelic/ha-delta-m-series.svg)](LICENSE)
+[![HACS](https://img.shields.io/badge/HACS-Default-blue.svg)](https://github.com/hacs/default)
 
 <picture><img src="https://raw.githubusercontent.com/funkadelic/ha-delta-m-series/main/custom_components/delta_m_series/brand/icon.png" alt="A Delta M-series solar inverter" width="200"></picture>
 
@@ -149,9 +150,8 @@ The easiest way to add the integration is the **Open your Home Assistant instanc
 
 To add it by hand instead:
 
-1. Go to **Settings > Marketplace**, select **Add from link**, enter `https://github.com/funkadelic/ha-delta-m-series` and select **Add**. Adding a repository this way needs a GitHub account; if GitHub is not connected yet, the Marketplace asks you to connect it.
-2. Open **Delta M-Series** and select **Install**. Restart Home Assistant if it asks you to.
-3. Continue with [Set up](#set-up).
+1. Go to **Settings > Marketplace**, search for **Delta M-Series** and select **Install**. Restart Home Assistant if it asks you to.
+2. Continue with [Set up](#set-up).
 
 ## Set up
 
