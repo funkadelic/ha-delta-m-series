@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.1](https://github.com/funkadelic/ha-delta-m-series/compare/v0.8.0...v0.8.1) (2027-01-01)
+
+
+### Other Changes
+
+* add ready-made dashboards for one and two inverters ([#55](https://github.com/funkadelic/ha-delta-m-series/issues/55)) ([d290e55](https://github.com/funkadelic/ha-delta-m-series/commit/d290e5539bfc3f663be1203b5d762761d23edbdf))
+* bump actions/create-github-app-token from 3.4.0 to 3.5.0 ([#59](https://github.com/funkadelic/ha-delta-m-series/issues/59)) ([77c0773](https://github.com/funkadelic/ha-delta-m-series/commit/77c077328a8fc3b367341e2f54be638b6064fa33))
+* bump amannn/action-semantic-pull-request ([#63](https://github.com/funkadelic/ha-delta-m-series/issues/63)) ([6aa156c](https://github.com/funkadelic/ha-delta-m-series/commit/6aa156c71c9a3a37a0b2aa24120b94a31a7ae6a0))
+* bump googleapis/release-please-action ([#58](https://github.com/funkadelic/ha-delta-m-series/issues/58)) ([10653f9](https://github.com/funkadelic/ha-delta-m-series/commit/10653f9e0e4ca4ae9ed9d6a7b24ecfafdbea25b5))
+* bump mypy from 2.4.1 to 2.5.0 in the pip group across 1 directory ([#57](https://github.com/funkadelic/ha-delta-m-series/issues/57)) ([669a513](https://github.com/funkadelic/ha-delta-m-series/commit/669a513d7aaf6fa068b84b0d04a50cba26a3ebf4))
+* bump SonarSource/sonarqube-scan-action from 8.5.1 to 9.0.0 ([#60](https://github.com/funkadelic/ha-delta-m-series/issues/60)) ([613a2c0](https://github.com/funkadelic/ha-delta-m-series/commit/613a2c019deecbdd075f366d57a186249e54ad90))
+* bump the pip-patch group with 2 updates ([#56](https://github.com/funkadelic/ha-delta-m-series/issues/56)) ([91af9e2](https://github.com/funkadelic/ha-delta-m-series/commit/91af9e241433ed951e9a3754a857aff0b4f822a5))
+* explain the request that selects power curve samples ([#61](https://github.com/funkadelic/ha-delta-m-series/issues/61)) ([06e4cdb](https://github.com/funkadelic/ha-delta-m-series/commit/06e4cdbef98dcb3f8312b733f9a9d62f3354df8b))
+* note that PV power reads low ([#53](https://github.com/funkadelic/ha-delta-m-series/issues/53)) ([a25e2fe](https://github.com/funkadelic/ha-delta-m-series/commit/a25e2fe71202c84d31ddfedc87341ef502dcaa06))
+* update the README for the HACS default listing ([#62](https://github.com/funkadelic/ha-delta-m-series/issues/62)) ([6755cfe](https://github.com/funkadelic/ha-delta-m-series/commit/6755cfe68643272ebce6ed33198ab1a3ac5abf18))
+
 ## [0.8.0](https://github.com/funkadelic/ha-delta-m-series/compare/v0.7.1...v0.8.0) (2026-12-22)
 
 
